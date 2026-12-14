@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+  --font-weight-thin: 700;
+  --font-weight-extralight: 700;
+  --font-weight-light: 700;
+  --font-weight-normal: 700;
+  --font-weight-medium: 700;
+  --font-weight-semibold: 700;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+  --font-weight-black: 800;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    background-color: #faf7f7;
+    color: #1a1111;
+    font-feature-settings: "zero" 0;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-feature-settings: "zero" 0;
+  }
+
+  input,
+  select,
+  textarea,
+  button,
+  th,
+  td,
+  dt,
+  dd,
+  label,
+  p,
+  span,
+  a,
+  li {
+    font-weight: 700;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #991b1b;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
+}
+
+.font-mono {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.glow-site-bg {
+  background-color: #faf7f7;
+  background-image:
+    radial-gradient(1100px 560px at 8% -6%, rgba(252, 232, 232, 0.78) 0%, rgba(252, 232, 232, 0) 64%),
+    radial-gradient(960px 520px at 94% 4%, rgba(246, 222, 222, 0.58) 0%, rgba(246, 222, 222, 0) 62%),
+    radial-gradient(920px 540px at 50% 105%, rgba(253, 236, 236, 0.65) 0%, rgba(253, 236, 236, 0) 68%),
+    radial-gradient(rgba(153, 27, 27, 0.045) 1px, transparent 1px);
+  background-size: auto, auto, auto, 26px 26px;
+  background-attachment: fixed;
+}
+
+.glow-primary-gradient {
+  background: linear-gradient(135deg, #991b1b 0%, #b91c1c 55%, #7f1d1d 100%);
+}
+
+.glow-rose-surface {
+  background: linear-gradient(165deg, #ffffff 0%, #fdf2f2 100%);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #fdf6f6;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #e2c6c6;
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

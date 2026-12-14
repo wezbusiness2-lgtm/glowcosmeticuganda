@@ -1,0 +1,990 @@
+import React, { useState } from 'react';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, CheckCircle2, ShieldAlert, Smartphone, X } from 'lucide-react';
+import { GLOW_FUNDING_RULES, formatUGX } from '../data/glowPlans';
+import { glowApi } from '../lib/api';
+import type {
+  GlowProductPlan,
+  GlowUserProfile,
+  UserDashboardState,
+  WalletTransaction,
+} from '../types/glow';
+
+interface ModalContainerProps {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}
+
+const ModalContainer: React.FC<ModalContainerProps> = ({ title, onClose, children }) => (
+  <div
+    className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A1111]/45 backdrop-blur-xs p-0 sm:p-4"
+    onClick={onClose}
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => e.stopPropagation()}
+      className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl bg-white border border-[#F2DADA] max-h-[90vh] flex flex-col shadow-2xl"
+    >
+      <div className="sm:hidden w-12 h-1.5 bg-[#E5CECE] rounded-full mx-auto mt-3" />
+      <div className="flex items-center justify-between px-6 sm:px-7 py-5 border-b border-[#F2DADA]">
+        <h3 className="font-display text-xl sm:text-2xl text-[#1A1111]">{title}</h3>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close dialog"
+          className="w-11 h-11 flex items-center justify-center rounded-xl text-[#6E5656] hover:text-[#1A1111] hover:bg-[#FDF2F2] cursor-pointer"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+      <div className="p-6 sm:p-7 overflow-y-auto">{children}</div>
+    </div>
+  </div>
+);
+
+function detectUgandaNetwork(raw: string): 'MTN MoMo' | 'Airtel Money' | null {
+  const digits = raw.replace(/\D/g, '');
+  const local = digits.startsWith('256') ? `0${digits.slice(3)}` : digits;
+  if (/^0(77|78|76|39)/.test(local)) return 'MTN MoMo';
+  if (/^0(70|75|74|20)/.test(local)) return 'Airtel Money';
+  return null;
+}
+
+function toLocalPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('256')) return `0${digits.slice(3)}`;
+  if (digits.startsWith('0')) return digits;
+  return `0${digits}`;
+}
+
+export const DepositModal: React.FC<{
+  user: GlowUserProfile;
+  initialPendingTx?: WalletTransaction | null;
+  onClose: () => void;
+  onRequestCreated: (state: UserDashboardState) => void;
+  onConfirmed: (state: UserDashboardState) => void;
+}> = ({ user, initialPendingTx = null, onClose, onRequestCreated, onConfirmed }) => {
+  const initialLocalPhone = toLocalPhone(user.phone);
+  const [amount, setAmount] = useState('20000');
+  const [method, setMethod] = useState<'MTN MoMo' | 'Airtel Money'>(
+    detectUgandaNetwork(initialLocalPhone) || 'MTN MoMo'
+  );
+  const [phoneNumber, setPhoneNumber] = useState(initialLocalPhone);
+  const [fullName, setFullName] = useState(user.fullName);
+  const [collectionEmail, setCollectionEmail] = useState(user.email || '');
+  const [pendingTx, setPendingTx] = useState<WalletTransaction | null>(initialPendingTx);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const presets = [15000, 20000, 50000, 100000, 200000, 500000];
+
+  const handlePhoneChange = (value: string) => {
+    setPhoneNumber(value);
+    const detected = detectUgandaNetwork(value);
+    if (detected) {
+      setMethod(detected);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await glowApi.deposit({
+        amount: Number(amount),
+        method,
+        phoneNumber,
+        fullName,
+        collectionEmail: collectionEmail.trim() || undefined,
+      });
+      onRequestCreated(res);
+      const created =
+        res.transactions.find((t) => t.id === res.pendingRequestId) ||
+        res.transactions.find((t) => t.type === 'Deposit' && t.status === 'Pending') ||
+        null;
+      if (created) {
+        setPendingTx(created);
+      } else {
+        onClose();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send mobile money prompt.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCheckPayment = async () => {
+    if (!pendingTx) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const nextState = await glowApi.checkDeposit(pendingTx.id);
+      onConfirmed(nextState);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not verify payment status.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (pendingTx) {
+    const networkShort = pendingTx.method.includes('Airtel') ? 'Airtel Money' : 'MTN';
+    return (
+      <ModalContainer title="Approve on your phone" onClose={onClose}>
+        <div className="space-y-5 text-center py-2">
+          <div className="w-12 h-12 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center mx-auto">
+            <Smartphone className="w-6 h-6 text-[#991B1B]" />
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="font-display text-xl text-[#1A1111]">Approve on your phone</h4>
+            <p className="text-sm text-[#5A4747] leading-relaxed max-w-sm mx-auto">
+              A <span className="text-[#1A1111]">{networkShort}</span> prompt for{' '}
+              <span className="text-[#991B1B] tabular-nums">
+                {formatUGX(pendingTx.amount)}
+              </span>{' '}
+              was sent to{' '}
+              <span className="text-[#1A1111] tabular-nums">
+                {pendingTx.phoneNumber || phoneNumber}
+              </span>
+              . Enter your PIN on your phone. Your wallet is credited only after confirmed payment.
+            </p>
+          </div>
+
+          {error && (
+            <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C] text-left">
+              {error}
+            </div>
+          )}
+
+          <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2 text-xs text-left">
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Reference</span>
+              <span className="text-[#1A1111] tabular-nums">{pendingTx.reference}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Network</span>
+              <span className="text-[#1A1111]">{pendingTx.method}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Status</span>
+              <span className="text-[#B45309]">Pending</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleCheckPayment}
+            className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
+          >
+            {loading ? 'Checking payment...' : 'Check now'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setPendingTx(null);
+            }}
+            className="text-xs text-[#6E5656] hover:text-[#991B1B] transition-colors py-1 cursor-pointer"
+          >
+            Start another deposit request
+          </button>
+        </div>
+      </ModalContainer>
+    );
+  }
+
+  return (
+    <ModalContainer title="Mode of Deposit" onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {error && (
+          <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">
+            {error}
+          </div>
+        )}
+
+        <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-5 space-y-3">
+          <label htmlFor="deposit-amount" className="block text-sm text-[#1A1111]">
+            Payment amount (UGX · Min 15,000)
+          </label>
+          <input
+            id="deposit-amount"
+            type="number"
+            min={GLOW_FUNDING_RULES.minDeposit}
+            max={50000000}
+            required
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="w-full h-14 px-4 rounded-xl bg-white border border-[#E5CECE] text-xl tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+          />
+
+          <div className="grid grid-cols-3 gap-2.5">
+            {presets.map((val) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setAmount(String(val))}
+                className={`min-h-[46px] px-3 rounded-xl border text-sm tabular-nums transition-colors cursor-pointer ${
+                  Number(amount) === val
+                    ? 'bg-[#FCE8E8] border-[#991B1B] text-[#991B1B]'
+                    : 'bg-white border-[#F2DADA] text-[#5A4747] hover:border-[#991B1B]/40'
+                }`}
+              >
+                {val.toLocaleString('en-US')}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <span className="block text-sm text-[#1A1111] mb-2">Mobile Money Network</span>
+          <div className="grid grid-cols-2 gap-3">
+            {(['MTN MoMo', 'Airtel Money'] as const).map((network) => {
+              const selected = method === network;
+              return (
+                <button
+                  key={network}
+                  type="button"
+                  onClick={() => setMethod(network)}
+                  className={`min-h-[50px] px-4 rounded-xl border text-base transition-all duration-150 cursor-pointer ${
+                    selected
+                      ? 'glow-primary-gradient border-transparent text-white'
+                      : 'bg-[#FFF8F8] border-[#F2DADA] text-[#3F2E2E] hover:border-[#991B1B]/40'
+                  }`}
+                >
+                  {network}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="deposit-phone" className="block text-sm text-[#3F2E2E] mb-1.5">
+            Mobile money number
+          </label>
+          <input
+            id="deposit-phone"
+            type="tel"
+            required
+            value={phoneNumber}
+            onChange={(e) => handlePhoneChange(e.target.value)}
+            placeholder="07XXXXXXXX"
+            className="w-full h-13 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-base tabular-nums text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+          />
+          <p className="mt-1.5 text-xs text-[#6E5656]">
+            GLOW UGANDA detects MTN MoMo or Airtel Money automatically from your phone number.
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor="deposit-name" className="block text-sm text-[#3F2E2E] mb-1.5">
+            Your full name
+          </label>
+          <input
+            id="deposit-name"
+            type="text"
+            required
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            placeholder="Name registered with mobile money"
+            className="w-full h-13 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-base text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="deposit-email" className="block text-sm text-[#3F2E2E] mb-1.5">
+            Collection email (optional)
+          </label>
+          <input
+            id="deposit-email"
+            type="email"
+            value={collectionEmail}
+            onChange={(e) => setCollectionEmail(e.target.value)}
+            placeholder="Your real email"
+            className="w-full h-13 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-base text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+          />
+          <p className="mt-1.5 text-xs text-[#6E5656] leading-relaxed">
+            Leave blank to use your saved recovery email, if any. Never enter your mobile-money PIN
+            here.
+          </p>
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full min-h-[54px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-base inline-flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60"
+        >
+          <span>{loading ? 'Sending prompt...' : 'Pay now'}</span>
+          <ArrowRight className="w-5 h-5" />
+        </button>
+      </form>
+    </ModalContainer>
+  );
+};
+
+export const WithdrawModal: React.FC<{
+  user: GlowUserProfile;
+  onClose: () => void;
+  onGoToDeposit?: () => void;
+  onGoToPlans?: () => void;
+  onSuccess: (state: UserDashboardState) => void;
+}> = ({ user, onClose, onGoToDeposit, onGoToPlans, onSuccess }) => {
+  const [amount, setAmount] = useState('5000');
+  const [method, setMethod] = useState('MTN Mobile Money');
+  const [destination, setDestination] = useState(`${user.countryCode} ${user.phone}`);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const numericAmount = Math.max(0, Math.round(Number(amount) || 0));
+  const feeAmount = Math.round(numericAmount * (GLOW_FUNDING_RULES.withdrawalFeePercent / 100));
+  const netPayout = Math.max(0, numericAmount - feeAmount);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const nextState = await glowApi.withdraw({
+        amount: numericAmount,
+        method,
+        destination,
+      });
+      onSuccess(nextState);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Withdrawal failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const hasVip = Boolean(user.hasVipPlan);
+  const bonusUnlocked = hasVip && Boolean(user.hasSuccessfulDeposit);
+  const unlockedBonus = bonusUnlocked ? user.bonusWallet : 0;
+  const totalAvailableToWithdraw = user.withdrawableWallet + unlockedBonus;
+
+  return (
+    <ModalContainer title="Withdraw UGX" onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="rounded-2xl glow-rose-surface border border-[#F2DADA] p-5 space-y-3.5">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-xs sm:text-sm text-[#6E5656]">Available to Withdraw</p>
+              <p className="mt-1 font-display text-2xl sm:text-3xl text-[#1A1111] tabular-nums">
+                {formatUGX(totalAvailableToWithdraw)}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-[#6E5656]">Min · Fee · Hours</p>
+              <p className="text-xs sm:text-sm text-[#1A1111] tabular-nums mt-0.5">
+                3,000 UGX · 15% · 9am-9pm
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-[#F2DADA] grid grid-cols-2 gap-4 text-xs sm:text-sm">
+            <div>
+              <p className="text-[#6E5656]">Main Wallet</p>
+              <p className="text-[#1A1111] tabular-nums mt-0.5 text-base">
+                {formatUGX(user.withdrawableWallet)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[#6E5656]">Bonus &amp; Check-in</p>
+              <p
+                className={`tabular-nums mt-0.5 text-base ${
+                  bonusUnlocked ? 'text-[#15803D]' : 'text-[#991B1B]'
+                }`}
+              >
+                {formatUGX(user.bonusWallet)}{' '}
+                <span className="text-xs">
+                  ({bonusUnlocked ? 'Unlocked' : 'Locked'})
+                </span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <p className="text-xs sm:text-sm text-[#5A4747] leading-relaxed">
+          {bonusUnlocked
+            ? 'Your VIP plan is active and your Welcome Bonus and Daily Check-in rewards are unlocked for withdrawal.'
+            : hasVip
+              ? 'Your VIP plan is active for withdrawals. Welcome bonus and daily check-in credits unlock after a successful deposit.'
+              : 'Withdrawals activate after having a VIP product plan. Welcome bonus and daily check-in credits cannot buy VIP plans and unlock after deposit and VIP activation.'}
+        </p>
+
+        {user.withdrawRestricted ? (
+          <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3.5 text-sm text-[#B91C1C] flex items-start gap-2.5">
+            <ShieldAlert className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
+            <span>
+              Withdrawals are currently restricted on your account. Please contact GLOW UGANDA
+              Support Desk for assistance.
+            </span>
+          </div>
+        ) : !hasVip ? (
+          <div className="rounded-xl border border-[#F2DADA] bg-[#FFF8F8] px-4 py-3.5 text-sm text-[#991B1B] space-y-3">
+            <p className="leading-relaxed">
+              Withdraw is inactive on this account. Have at least one active VIP product plan
+              (starting from 15,000 UGX) to unlock withdrawals.
+            </p>
+            <div className="flex flex-wrap gap-2.5">
+              {user.withdrawableWallet >= GLOW_FUNDING_RULES.minDeposit && onGoToPlans ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onGoToPlans();
+                  }}
+                  className="min-h-[44px] px-5 rounded-xl glow-primary-gradient text-white text-sm cursor-pointer"
+                >
+                  Buy VIP Plan to Activate Withdraw
+                </button>
+              ) : (
+                onGoToDeposit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onGoToDeposit();
+                    }}
+                    className="min-h-[44px] px-5 rounded-xl glow-primary-gradient text-white text-sm cursor-pointer"
+                  >
+                    Deposit &amp; Buy VIP Plan
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {error && (
+          <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">
+            {error}
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="withdraw-amount" className="block text-sm text-[#3F2E2E] mb-1.5">
+            Withdrawal Amount (Min 3,000 UGX)
+          </label>
+          <input
+            id="withdraw-amount"
+            type="number"
+            min={GLOW_FUNDING_RULES.minWithdrawal}
+            max={10000000}
+            required
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="w-full h-14 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-lg tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+          />
+        </div>
+
+        <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-5 space-y-2 text-sm">
+          <div className="flex justify-between">
+            <span className="text-[#6E5656]">Requested Amount</span>
+            <span className="tabular-nums text-[#1A1111]">{formatUGX(numericAmount)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-[#6E5656]">Withdraw Fee (15%)</span>
+            <span className="tabular-nums text-[#DC2626]">-{formatUGX(feeAmount)}</span>
+          </div>
+          <div className="flex justify-between pt-2 border-t border-[#F2DADA] text-base">
+            <span className="text-[#1A1111]">Net Payout Received</span>
+            <span className="tabular-nums text-[#15803D]">{formatUGX(netPayout)}</span>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="withdraw-method" className="block text-sm text-[#3F2E2E] mb-1.5">
+            Payout Channel
+          </label>
+          <select
+            id="withdraw-method"
+            value={method}
+            onChange={(e) => setMethod(e.target.value)}
+            className="w-full h-13 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-base text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+          >
+            <option value="MTN Mobile Money">MTN Mobile Money</option>
+            <option value="Airtel Money">Airtel Money</option>
+            <option value="Bank Account">Bank Account</option>
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor="withdraw-dest" className="block text-sm text-[#3F2E2E] mb-1.5">
+            Recipient Phone / Account Number
+          </label>
+          <input
+            id="withdraw-dest"
+            type="text"
+            required
+            value={destination}
+            onChange={(e) => setDestination(e.target.value)}
+            className="w-full h-13 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-base text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading || Boolean(user.withdrawRestricted) || !hasVip}
+          className="w-full min-h-[54px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-base transition-all cursor-pointer disabled:opacity-50"
+        >
+          {user.withdrawRestricted
+            ? 'Withdrawals Restricted'
+            : !hasVip
+              ? 'VIP Plan Required to Activate Withdraw'
+              : loading
+                ? 'Submitting Withdrawal...'
+                : `Confirm Withdrawal (${formatUGX(netPayout)} net)`}
+        </button>
+      </form>
+    </ModalContainer>
+  );
+};
+
+export const PaymentHistoryModal: React.FC<{
+  transactions: WalletTransaction[];
+  onClose: () => void;
+  onUpdated?: (state: UserDashboardState, message: string) => void;
+}> = ({ transactions, onClose, onUpdated }) => {
+  const [filter, setFilter] = useState<'All' | 'Deposit' | 'Withdrawal'>('All');
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+
+  const depositWithdrawOnly = transactions.filter(
+    (tx) => tx.type === 'Deposit' || tx.type === 'Withdrawal'
+  );
+  const filtered = depositWithdrawOnly.filter((tx) => {
+    if (filter === 'All') return true;
+    return tx.type === filter;
+  });
+
+  const handleCheck = async (txId: string) => {
+    setCheckingId(txId);
+    try {
+      const nextState = await glowApi.checkDeposit(txId);
+      onUpdated?.(nextState, 'Deposit confirmed and credited to your Withdrawable Wallet.');
+    } finally {
+      setCheckingId(null);
+    }
+  };
+
+  return (
+    <ModalContainer title="Transaction History" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {(['All', 'Deposit', 'Withdrawal'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setFilter(tab)}
+              className={`min-h-[40px] px-4 rounded-xl text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                filter === tab
+                  ? 'bg-[#FCE8E8] text-[#991B1B] border border-[#991B1B]/30'
+                  : 'bg-[#FFF8F8] text-[#6E5656] border border-[#F2DADA] hover:text-[#1A1111]'
+              }`}
+            >
+              {tab === 'All' ? 'All (Deposit & Withdraw)' : tab}
+            </button>
+          ))}
+        </div>
+
+        {filtered.length === 0 ? (
+          <p className="py-10 text-center text-sm text-[#6E5656]">
+            No deposit or withdrawal records yet.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#F5E5E5]">
+            {filtered.map((tx) => {
+              const positive = tx.amount >= 0;
+              const isPending = tx.status === 'Pending';
+              return (
+                <div key={tx.id} className="py-3.5 flex items-start justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-[#FDF2F2] border border-[#F2DADA] flex items-center justify-center shrink-0 mt-0.5">
+                      {positive ? (
+                        <ArrowDownLeft className="w-4 h-4 text-[#15803D]" />
+                      ) : (
+                        <ArrowUpRight className="w-4 h-4 text-[#991B1B]" />
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-sm text-[#1A1111]">{tx.type}</p>
+                      <p className="text-xs text-[#6E5656] mt-0.5">
+                        {tx.method} · {tx.reference} ·{' '}
+                        <span className={isPending ? 'text-[#B45309]' : 'text-[#15803D]'}>
+                          {tx.status === 'Completed' ? 'Approved' : tx.status}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-[#6E5656] mt-0.5">{tx.note}</p>
+                      {isPending && tx.type === 'Deposit' && (
+                        <button
+                          type="button"
+                          disabled={checkingId === tx.id}
+                          onClick={() => handleCheck(tx.id)}
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                        >
+                          {checkingId === tx.id ? 'Checking...' : 'Check payment'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p
+                      className={`tabular-nums text-sm ${
+                        isPending
+                          ? 'text-[#B45309]'
+                          : positive
+                            ? 'text-[#15803D]'
+                            : 'text-[#1A1111]'
+                      }`}
+                    >
+                      {positive ? '+' : '-'}
+                      {formatUGX(Math.abs(tx.amount))}
+                    </p>
+                    <p className="text-[11px] text-[#6E5656] mt-0.5 tabular-nums">
+                      {new Date(tx.createdAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </ModalContainer>
+  );
+};
+
+export const NotificationsModal: React.FC<{
+  transactions: WalletTransaction[];
+  onClose: () => void;
+  onUpdated?: (state: UserDashboardState, message: string) => void;
+}> = ({ transactions, onClose, onUpdated }) => {
+  const [filter, setFilter] = useState<'All' | 'Income' | 'Transfers' | 'Rewards & Admin'>('All');
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+
+  const filtered = transactions.filter((tx) => {
+    if (filter === 'All') return true;
+    if (filter === 'Income') return tx.type === 'Daily Income' || tx.type === 'Product Activation';
+    if (filter === 'Transfers') return tx.type === 'Deposit' || tx.type === 'Withdrawal';
+    return (
+      tx.type === 'Daily Check-in' ||
+      tx.type === 'Referral Bonus' ||
+      tx.type === 'Welcome Bonus' ||
+      tx.type === 'Admin Grant' ||
+      tx.type === 'Admin Adjustment'
+    );
+  });
+
+  const handleCheck = async (txId: string) => {
+    setCheckingId(txId);
+    try {
+      const nextState = await glowApi.checkDeposit(txId);
+      onUpdated?.(nextState, 'Deposit confirmed and credited to your Withdrawable Wallet.');
+    } finally {
+      setCheckingId(null);
+    }
+  };
+
+  return (
+    <ModalContainer title="Account Notifications & Activities" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {(['All', 'Income', 'Transfers', 'Rewards & Admin'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setFilter(tab)}
+              className={`min-h-[38px] px-3.5 rounded-xl text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                filter === tab
+                  ? 'bg-[#FCE8E8] text-[#991B1B] border border-[#991B1B]/30'
+                  : 'bg-[#FFF8F8] text-[#6E5656] border border-[#F2DADA] hover:text-[#1A1111]'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="py-10 text-center space-y-2">
+            <Bell className="w-6 h-6 text-[#991B1B] mx-auto" />
+            <p className="text-sm text-[#6E5656]">No account activities recorded yet.</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-[#F5E5E5]">
+            {filtered.map((tx) => {
+              const positive = tx.amount > 0;
+              const negative = tx.amount < 0;
+              const isPending = tx.status === 'Pending';
+              return (
+                <div key={tx.id} className="py-3.5 flex items-start justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-[#FDF2F2] border border-[#F2DADA] flex items-center justify-center shrink-0 mt-0.5">
+                      {positive ? (
+                        <ArrowDownLeft className="w-4 h-4 text-[#15803D]" />
+                      ) : negative ? (
+                        <ArrowUpRight className="w-4 h-4 text-[#991B1B]" />
+                      ) : (
+                        <Bell className="w-4 h-4 text-[#991B1B]" />
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-sm text-[#1A1111]">{tx.type}</p>
+                      <p className="text-xs text-[#6E5656] mt-0.5">
+                        {tx.method} · {tx.reference} ·{' '}
+                        <span className={isPending ? 'text-[#B45309]' : 'text-[#15803D]'}>
+                          {tx.status}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-[#5A4747] mt-0.5 leading-relaxed">{tx.note}</p>
+                      {isPending && tx.type === 'Deposit' && (
+                        <button
+                          type="button"
+                          disabled={checkingId === tx.id}
+                          onClick={() => handleCheck(tx.id)}
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                        >
+                          {checkingId === tx.id ? 'Checking...' : 'Check payment'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p
+                      className={`tabular-nums text-sm ${
+                        isPending
+                          ? 'text-[#B45309]'
+                          : positive
+                            ? 'text-[#15803D]'
+                            : negative
+                              ? 'text-[#1A1111]'
+                              : 'text-[#6E5656]'
+                      }`}
+                    >
+                      {tx.amount === 0
+                        ? 'Notice'
+                        : `${positive ? '+' : '-'}${formatUGX(Math.abs(tx.amount))}`}
+                    </p>
+                    <p className="text-[11px] text-[#6E5656] mt-0.5 tabular-nums">
+                      {new Date(tx.createdAt).toLocaleString('en-GB', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </ModalContainer>
+  );
+};
+
+export const ActivatePlanModal: React.FC<{
+  plan: GlowProductPlan;
+  user: GlowUserProfile;
+  onClose: () => void;
+  onGoToDeposit: () => void;
+  onViewMyPlans?: () => void;
+  onSuccess: (state: UserDashboardState) => void;
+}> = ({ plan, user, onClose, onGoToDeposit, onViewMyPlans, onSuccess }) => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [purchased, setPurchased] = useState(false);
+
+  const shortfall = Math.max(0, plan.investAmount - user.withdrawableWallet);
+
+  const handleConfirm = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const nextState = await glowApi.activatePlan(plan.id);
+      onSuccess(nextState);
+      setPurchased(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Activation failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (purchased) {
+    return (
+      <ModalContainer title="GLOW PRODUCT PURCHASED" onClose={onClose}>
+        <div className="py-3 text-center space-y-5">
+          <div className="w-14 h-14 rounded-2xl bg-[#ECFDF3] border border-[#BBF7D0] flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-8 h-8 text-[#15803D]" />
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-xs tracking-[0.18em] text-[#991B1B] uppercase">
+              Purchase Confirmed
+            </p>
+            <h4 className="font-display text-2xl text-[#1A1111] tracking-tight">
+              GLOW PRODUCT PURCHASED
+            </h4>
+            <p className="text-sm text-[#5A4747] leading-relaxed max-w-sm mx-auto">
+              <span className="text-[#1A1111]">{plan.productName}</span> is now active on
+              your account. Automatic payout of{' '}
+              <span className="text-[#15803D] tabular-nums">
+                +{formatUGX(plan.dailyIncome)}
+              </span>{' '}
+              will reflect every 24 hours across {plan.cycleDays} days.
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2 text-xs text-left">
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Product</span>
+              <span className="text-[#1A1111]">{plan.productName}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Amount Paid</span>
+              <span className="text-[#991B1B] tabular-nums">
+                {formatUGX(plan.investAmount)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Total Return ({plan.cycleDays} Days)</span>
+              <span className="text-[#15803D] tabular-nums">
+                {formatUGX(plan.totalIncome)}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 min-h-[46px] rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#3F2E2E] cursor-pointer"
+            >
+              Done
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (onViewMyPlans) {
+                  onViewMyPlans();
+                } else {
+                  onClose();
+                }
+              }}
+              className="flex-1 min-h-[46px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs cursor-pointer"
+            >
+              View My Plans
+            </button>
+          </div>
+        </div>
+      </ModalContainer>
+    );
+  }
+
+  return (
+    <ModalContainer title={`Activate ${plan.productName}`} onClose={onClose}>
+      <div className="space-y-5">
+        {plan.image && (
+          <div className="rounded-2xl overflow-hidden border border-[#F2DADA] aspect-[16/9] bg-[#FDF2F2]">
+            <img
+              src={plan.image}
+              alt={plan.productName}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          </div>
+        )}
+
+        <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2.5">
+          <div className="flex justify-between text-xs">
+            <span className="text-[#6E5656]">Product</span>
+            <span className="text-[#1A1111]">{plan.productName}</span>
+          </div>
+          <div className="flex justify-between text-xs">
+            <span className="text-[#6E5656]">Category</span>
+            <span className="text-[#3F2E2E]">{plan.productCategory}</span>
+          </div>
+          <div className="flex justify-between text-xs">
+            <span className="text-[#6E5656]">Cycle Duration</span>
+            <span className="text-[#1A1111] tabular-nums">{plan.cycleDays} Days</span>
+          </div>
+          <div className="flex justify-between text-xs">
+            <span className="text-[#6E5656]">Daily Income (Auto 24h)</span>
+            <span className="text-[#15803D] tabular-nums">
+              +{formatUGX(plan.dailyIncome)} / day
+            </span>
+          </div>
+          <div className="flex justify-between text-xs pt-2 border-t border-[#F2DADA]">
+            <span className="text-[#3F2E2E]">Total Return (60 Days)</span>
+            <span className="text-[#991B1B] tabular-nums">
+              {formatUGX(plan.totalIncome)}
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2">
+          <p className="text-xs text-[#1A1111]">Funding Source</p>
+          <div className="flex justify-between text-xs">
+            <span className="text-[#6E5656]">Main Wallet (Deposits &amp; Income)</span>
+            <span className="text-[#1A1111] tabular-nums">
+              {formatUGX(user.withdrawableWallet)}
+            </span>
+          </div>
+          <p className="text-[11px] text-[#6E5656] leading-relaxed pt-1">
+            Welcome bonus and daily check-in credits ({formatUGX(user.bonusWallet)}) cannot buy VIP
+            plans or generate referral bonuses; they unlock for withdrawal after a successful deposit.
+          </p>
+        </div>
+
+        {error && (
+          <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C]">
+            {error}
+          </div>
+        )}
+
+        {shortfall > 0 ? (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-[#F2DADA] bg-[#FFF8F8] px-4 py-3 text-xs text-[#991B1B]">
+              Deposit <span className="tabular-nums">{formatUGX(shortfall)}</span> more
+              to activate {plan.productName}.
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onGoToDeposit();
+              }}
+              className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm cursor-pointer"
+            >
+              Deposit Funds Now
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleConfirm}
+            className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>
+              {loading ? 'Activating...' : `Confirm ${formatUGX(plan.investAmount)}`}
+            </span>
+          </button>
+        )}
+      </div>
+    </ModalContainer>
+  );
+};

@@ -289,6 +289,11 @@ export const glowApi = {
           method: 'DELETE',
         }
       ),
+    resetWebsite: (clearDemoAccount = false) =>
+      glowApi.admin.request<AdminOverviewResponse>('/api/admin/reset-website', {
+        method: 'POST',
+        body: JSON.stringify({ clearDemoAccount }),
+      }),
     removePlan: (userId: string, activePlanId: string) =>
       glowApi.admin.request<AdminOverviewResponse>(
         `/api/admin/investors/${encodeURIComponent(userId)}/plans/${encodeURIComponent(activePlanId)}`,

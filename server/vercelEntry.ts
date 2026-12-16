@@ -25,8 +25,7 @@ export default async function handler(
       req.url = remainingQuery ? `${normalizedPath}?${remainingQuery}` : normalizedPath;
     }
 
-    const { handleRequest, syncBackgroundTasks } = getApiApp();
-    syncBackgroundTasks();
+    const { handleRequest } = getApiApp();
     await handleRequest(req, res);
   } catch (err) {
     console.error('Vercel API handler failure:', err);

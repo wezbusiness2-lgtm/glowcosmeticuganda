@@ -9,6 +9,7 @@ import {
   Gift,
   Lock,
   MessageCircle,
+  RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -66,6 +67,8 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
   const [adjustAmount, setAdjustAmount] = useState('');
   const [adjustNote, setAdjustNote] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminInvestorSummary | null>(null);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [clearDemoOnReset, setClearDemoOnReset] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
 
   const fetchOverview = async () => {
@@ -256,6 +259,29 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
       setDeleteTarget(null);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to delete investor account.');
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const handleRefreshWebsite = () => {
+    window.location.reload();
+  };
+
+  const handleConfirmResetWebsite = async () => {
+    setActionError(null);
+    setBusyActionId('reset-website');
+    try {
+      const next = await glowApi.admin.resetWebsite(clearDemoOnReset);
+      setOverview(next);
+      setShowResetModal(false);
+      showNotice(
+        clearDemoOnReset
+          ? 'Website data deleted and reset to 0 investor accounts.'
+          : 'Website test data deleted and reset to clean defaults.'
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to reset website data.');
     } finally {
       setBusyActionId(null);
     }
@@ -464,9 +490,31 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   type="button"
                   onClick={fetchOverview}
                   disabled={loadingOverview}
-                  className="min-h-[42px] px-4 rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                  className="min-h-[42px] px-4 rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
-                  {loadingOverview ? 'Refreshing...' : 'Refresh Ledger'}
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
+                  <span>{loadingOverview ? 'Refreshing...' : 'Refresh Ledger'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleRefreshWebsite}
+                  className="min-h-[42px] px-4 rounded-xl border border-[#F2DADA] bg-white hover:bg-[#FFF8F8] text-xs text-[#1A1111] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-[#991B1B]" />
+                  <span>Refresh Website</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClearDemoOnReset(false);
+                    setShowResetModal(true);
+                  }}
+                  className="min-h-[42px] px-4 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-xs text-[#B91C1C] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Website Data</span>
                 </button>
               </div>
             </div>
@@ -1321,6 +1369,67 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 {busyActionId === `del-${deleteTarget.id}`
                   ? 'Deleting...'
                   : 'Confirm Delete Account'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete / Reset Website Data Confirmation Modal */}
+      {showResetModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A1111]/45 backdrop-blur-xs p-0 sm:p-4"
+          onClick={() => setShowResetModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#F2DADA] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5 text-[#B91C1C]" />
+              </div>
+              <div>
+                <h3 className="font-display text-lg text-[#1A1111]">
+                  Delete &amp; Reset Website Data
+                </h3>
+                <p className="text-xs text-[#6E5656]">Permanent website data reset</p>
+              </div>
+            </div>
+
+            <p className="text-xs sm:text-sm text-[#5A4747] leading-relaxed">
+              This will permanently delete all registered investor accounts, wallet balances,
+              deposits, withdrawals, active plans, support tickets, and live chats from persistent
+              storage. Your Admin passcode stays intact.
+            </p>
+
+            <label className="flex items-start gap-2.5 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] p-3 text-xs text-[#3F2E2E] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={clearDemoOnReset}
+                onChange={(e) => setClearDemoOnReset(e.target.checked)}
+                className="mt-0.5 rounded border-[#E5CECE] accent-[#991B1B]"
+              />
+              <span>
+                Also remove the built-in Demo account (start completely empty with 0 investors)
+              </span>
+            </label>
+
+            <div className="flex items-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowResetModal(false)}
+                className="flex-1 min-h-[44px] rounded-xl border border-[#F2DADA] bg-[#FFF8F8] text-xs text-[#3F2E2E] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyActionId === 'reset-website'}
+                onClick={handleConfirmResetWebsite}
+                className="flex-1 min-h-[44px] rounded-xl glow-primary-gradient text-white text-xs cursor-pointer disabled:opacity-60"
+              >
+                {busyActionId === 'reset-website' ? 'Resetting...' : 'Confirm Delete Website Data'}
               </button>
             </div>
           </div>

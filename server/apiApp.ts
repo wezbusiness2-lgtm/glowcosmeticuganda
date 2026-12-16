@@ -406,37 +406,45 @@ function ensureAdminAccount(targetStore: StoreSchema): AdminAccountStore {
   return targetStore.adminAccount;
 }
 
+function normalizeLoadedStore(parsed: StoreSchema): StoreSchema {
+  parsed.chats = parsed.chats || {};
+  parsed.chatLastReadByAdmin = parsed.chatLastReadByAdmin || {};
+  parsed.chatLastReadByInvestor = parsed.chatLastReadByInvestor || {};
+  ensureAdminAccount(parsed);
+  const demoUser = parsed.users?.find((u) => u.id === 'user_glow_uganda_demo');
+  if (demoUser && !demoUser.boundWithdrawAccount) {
+    demoUser.boundWithdrawAccount = {
+      method: 'MTN Mobile Money',
+      accountNumber: '0772104820',
+      accountName: demoUser.fullName,
+      boundAt: demoUser.createdAt || new Date().toISOString(),
+    };
+  }
+  if (process.env.SESSION_SECRET) {
+    parsed.secret = process.env.SESSION_SECRET;
+  }
+  return parsed;
+}
+
+function getBundledOrInitialStore(): StoreSchema {
+  if (fs.existsSync(BUNDLED_STORE_PATH)) {
+    try {
+      const bundledRaw = fs.readFileSync(BUNDLED_STORE_PATH, 'utf8');
+      const bundled = JSON.parse(bundledRaw) as StoreSchema;
+      return normalizeLoadedStore(bundled);
+    } catch {
+      // Fall through to default initial store
+    }
+  }
+  return normalizeLoadedStore(createInitialStore());
+}
+
 function loadStore(): StoreSchema {
   ensureDataDir();
   const currentStorePath = getStorePath();
 
   if (!fs.existsSync(currentStorePath)) {
-    if (IS_SERVERLESS && fs.existsSync(BUNDLED_STORE_PATH)) {
-      try {
-        const bundledRaw = fs.readFileSync(BUNDLED_STORE_PATH, 'utf8');
-        const bundled = JSON.parse(bundledRaw) as StoreSchema;
-        bundled.chats = bundled.chats || {};
-        bundled.chatLastReadByAdmin = bundled.chatLastReadByAdmin || {};
-        bundled.chatLastReadByInvestor = bundled.chatLastReadByInvestor || {};
-        ensureAdminAccount(bundled);
-        if (process.env.SESSION_SECRET) {
-          bundled.secret = process.env.SESSION_SECRET;
-        }
-        try {
-          fs.writeFileSync(currentStorePath, JSON.stringify(bundled, null, 2), 'utf8');
-        } catch (writeErr) {
-          console.error('Non-fatal store seed write error:', writeErr);
-        }
-        return bundled;
-      } catch {
-        // Fall through to default store creation
-      }
-    }
-    const initial = createInitialStore();
-    initial.chats = {};
-    initial.chatLastReadByAdmin = {};
-    initial.chatLastReadByInvestor = {};
-    ensureAdminAccount(initial);
+    const initial = IS_SERVERLESS ? getBundledOrInitialStore() : normalizeLoadedStore(createInitialStore());
     try {
       fs.writeFileSync(currentStorePath, JSON.stringify(initial, null, 2), 'utf8');
     } catch (writeErr) {
@@ -448,20 +456,8 @@ function loadStore(): StoreSchema {
   try {
     const raw = fs.readFileSync(currentStorePath, 'utf8');
     const parsed = JSON.parse(raw) as StoreSchema;
-    parsed.chats = parsed.chats || {};
-    parsed.chatLastReadByAdmin = parsed.chatLastReadByAdmin || {};
-    parsed.chatLastReadByInvestor = parsed.chatLastReadByInvestor || {};
     const hadAdminAccount = Boolean(parsed.adminAccount?.referralCode);
-    ensureAdminAccount(parsed);
-    const demoUser = parsed.users?.find((u) => u.id === 'user_glow_uganda_demo');
-    if (demoUser && !demoUser.boundWithdrawAccount) {
-      demoUser.boundWithdrawAccount = {
-        method: 'MTN Mobile Money',
-        accountNumber: '0772104820',
-        accountName: demoUser.fullName,
-        boundAt: demoUser.createdAt || new Date().toISOString(),
-      };
-    }
+    normalizeLoadedStore(parsed);
     if (!hadAdminAccount) {
       try {
         fs.writeFileSync(currentStorePath, JSON.stringify(parsed, null, 2), 'utf8');
@@ -471,11 +467,7 @@ function loadStore(): StoreSchema {
     }
     return parsed;
   } catch {
-    const initial = createInitialStore();
-    initial.chats = {};
-    initial.chatLastReadByAdmin = {};
-    initial.chatLastReadByInvestor = {};
-    ensureAdminAccount(initial);
+    const initial = normalizeLoadedStore(createInitialStore());
     try {
       fs.writeFileSync(currentStorePath, JSON.stringify(initial, null, 2), 'utf8');
     } catch (writeErr) {
@@ -485,21 +477,61 @@ function loadStore(): StoreSchema {
   }
 }
 
-let storeInstance: StoreSchema | null = null;
-let store = undefined as unknown as StoreSchema;
-
-export function getStore(): StoreSchema {
-  if (!storeInstance) {
-    storeInstance = loadStore();
-    store = storeInstance;
-    if (settleAllUsersDailyIncome()) {
-      saveStore(storeInstance);
-    }
-  }
-  return storeInstance;
+interface UpstashConfig {
+  url: string;
+  token: string;
+  key: string;
 }
 
-export function saveStore(targetStore: StoreSchema = getStore()): void {
+function getUpstashConfig(): UpstashConfig | null {
+  const rawUrl =
+    process.env.UPSTASH_REDIS_REST_URL?.trim() || process.env.KV_REST_API_URL?.trim() || '';
+  const token =
+    process.env.UPSTASH_REDIS_REST_TOKEN?.trim() || process.env.KV_REST_API_TOKEN?.trim() || '';
+  if (!rawUrl || !token) return null;
+  const parsed = isPublicHttpsUrl(rawUrl);
+  if (!parsed) return null;
+  const key = process.env.UPSTASH_STORE_KEY?.trim() || 'glow_uganda:store:v1';
+  return {
+    url: rawUrl.replace(/\/+$/, ''),
+    token,
+    key,
+  };
+}
+
+function isUpstashConfigured(): boolean {
+  return Boolean(getUpstashConfig());
+}
+
+async function runUpstashCommand<T = unknown>(
+  cfg: UpstashConfig,
+  command: string[]
+): Promise<T> {
+  const res = await fetch(cfg.url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(command),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    result?: T;
+    error?: string;
+  };
+  if (!res.ok || payload.error) {
+    throw new Error(payload.error || `Upstash Redis error (${res.status})`);
+  }
+  return payload.result as T;
+}
+
+let storeInstance: StoreSchema | null = null;
+let store = undefined as unknown as StoreSchema;
+let activeHttpRequestDepth = 0;
+let upstashDirty = false;
+let upstashWriteChain: Promise<void> = Promise.resolve();
+
+function writeLocalStoreFile(targetStore: StoreSchema): void {
   const serialized = JSON.stringify(targetStore, null, 2);
   if (!ensureDataDir()) return;
   const targetPath = getStorePath();
@@ -524,6 +556,112 @@ export function saveStore(targetStore: StoreSchema = getStore()): void {
       }
     }
     console.error('Failed to persist store to disk (keeping in-memory state):', err);
+  }
+}
+
+async function flushStoreToUpstash(targetStore: StoreSchema): Promise<void> {
+  const cfg = getUpstashConfig();
+  if (!cfg) return;
+  const compact = JSON.stringify(targetStore);
+  try {
+    await runUpstashCommand(cfg, ['SET', cfg.key, compact]);
+  } catch (firstErr) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    try {
+      await runUpstashCommand(cfg, ['SET', cfg.key, compact]);
+    } catch (retryErr) {
+      throw retryErr instanceof Error ? retryErr : firstErr;
+    }
+  }
+}
+
+function queueUpstashFlush(targetStore: StoreSchema): Promise<void> {
+  const nextWrite = upstashWriteChain
+    .catch(() => {
+      // Keep chain alive after prior error
+    })
+    .then(() => flushStoreToUpstash(targetStore));
+  upstashWriteChain = nextWrite;
+  return nextWrite;
+}
+
+function applyStoreInPlace(nextState: StoreSchema): StoreSchema {
+  if (storeInstance) {
+    if (!nextState.adminCredential) {
+      delete storeInstance.adminCredential;
+    }
+    Object.assign(storeInstance, nextState);
+    store = storeInstance;
+    return storeInstance;
+  }
+  storeInstance = nextState;
+  store = nextState;
+  return nextState;
+}
+
+async function ensureRemoteStoreSynced(): Promise<StoreSchema> {
+  const cfg = getUpstashConfig();
+  if (!cfg) {
+    return getStore();
+  }
+
+  // Wait for any in-flight write in this container before reading fresh remote state
+  await upstashWriteChain.catch(() => {});
+
+  const rawRemote = await runUpstashCommand<string | null>(cfg, ['GET', cfg.key]);
+  if (typeof rawRemote === 'string' && rawRemote.trim().length > 0) {
+    const parsed = normalizeLoadedStore(JSON.parse(rawRemote) as StoreSchema);
+    const active = applyStoreInPlace(parsed);
+    writeLocalStoreFile(active);
+    return active;
+  }
+
+  const seeded = storeInstance ? normalizeLoadedStore(storeInstance) : getBundledOrInitialStore();
+  const setResult = await runUpstashCommand<string | null>(cfg, [
+    'SET',
+    cfg.key,
+    JSON.stringify(seeded),
+    'NX',
+  ]);
+  if (setResult === 'OK') {
+    const active = applyStoreInPlace(seeded);
+    writeLocalStoreFile(active);
+    return active;
+  }
+
+  // Another serverless instance seeded first; fetch its authoritative record
+  const concurrentRemote = await runUpstashCommand<string | null>(cfg, ['GET', cfg.key]);
+  if (typeof concurrentRemote === 'string' && concurrentRemote.trim().length > 0) {
+    const parsed = normalizeLoadedStore(JSON.parse(concurrentRemote) as StoreSchema);
+    const active = applyStoreInPlace(parsed);
+    writeLocalStoreFile(active);
+    return active;
+  }
+
+  return applyStoreInPlace(seeded);
+}
+
+export function getStore(): StoreSchema {
+  if (!storeInstance) {
+    storeInstance = loadStore();
+    store = storeInstance;
+    if (settleAllUsersDailyIncome()) {
+      saveStore(storeInstance);
+    }
+  }
+  return storeInstance;
+}
+
+export function saveStore(targetStore: StoreSchema = getStore()): void {
+  writeLocalStoreFile(targetStore);
+  if (isUpstashConfigured()) {
+    upstashDirty = true;
+    if (activeHttpRequestDepth === 0) {
+      upstashDirty = false;
+      void queueUpstashFlush(targetStore).catch((err) => {
+        console.error('Background Upstash store flush failed:', err);
+      });
+    }
   }
 }
 
@@ -1218,27 +1356,15 @@ export function createApiApp(options?: {
     return message;
   };
 
-  const handleRequest = async (
+  const dispatchRequest = async (
     req: IncomingMessage & { body?: unknown; rawBody?: string },
-    res: ServerResponse
+    res: ServerResponse,
+    method: string,
+    pathname: string
   ): Promise<void> => {
     try {
-      const method = (req.method || 'GET').toUpperCase();
-      const parsedUrl = new URL(req.url || '/', 'http://localhost');
-      const rewrittenPath = parsedUrl.searchParams.get('__path');
-      const pathname = rewrittenPath
-        ? rewrittenPath.startsWith('/')
-          ? rewrittenPath.split('?')[0]
-          : `/${rewrittenPath.split('?')[0]}`
-        : parsedUrl.pathname;
-
       const needsBody = method === 'POST' || method === 'PATCH' || method === 'PUT';
       const { body, rawBody } = needsBody ? await readJsonBody(req) : { body: {}, rawBody: '' };
-
-      if (method === 'GET' && (pathname === '/api/health' || pathname === '/api/index')) {
-        sendJson(res, 200, { ok: true });
-        return;
-      }
 
       // Register account: 2,000 UGX Welcome Bonus
       if (method === 'POST' && pathname === '/api/auth/register') {
@@ -2664,6 +2790,41 @@ export function createApiApp(options?: {
         return;
       }
 
+      if (method === 'POST' && pathname === '/api/admin/reset-website') {
+        if (!authenticateAdmin(req, res)) return;
+        const { clearDemoAccount } = body;
+        const oldUsers = [...(store.users || [])];
+        for (const u of oldUsers) {
+          disconnectInvestorSockets(u.id);
+        }
+
+        const fresh = normalizeLoadedStore(createInitialStore());
+        fresh.secret = process.env.SESSION_SECRET || store.secret || fresh.secret;
+        if (store.adminCredential) {
+          fresh.adminCredential = store.adminCredential;
+        }
+        if (clearDemoAccount === true) {
+          fresh.users = [];
+          fresh.activePlans = {};
+          fresh.transactions = { [ADMIN_ACCOUNT_ID]: [] };
+          fresh.team = { [ADMIN_ACCOUNT_ID]: [] };
+          fresh.tickets = {};
+          fresh.chats = {};
+          fresh.chatLastReadByAdmin = {};
+          fresh.chatLastReadByInvestor = {};
+        }
+        ensureAdminAccount(fresh);
+        applyStoreInPlace(fresh);
+        saveStore(store);
+
+        for (const sock of adminSockets) {
+          sendWs(sock, { type: 'chat:admin:init', threads: buildAdminChatThreads() });
+        }
+
+        sendJson(res, 200, buildAdminOverview());
+        return;
+      }
+
       const adminDeletePlanMatch =
         method === 'DELETE'
           ? pathname.match(/^\/api\/admin\/investors\/([^/]+)\/plans\/([^/]+)$/)
@@ -2851,6 +3012,82 @@ export function createApiApp(options?: {
       const message =
         err instanceof Error && err.message ? err.message : 'Internal server error.';
       sendJson(res, status >= 400 && status < 600 ? status : 500, { error: message });
+    }
+  };
+
+  const handleRequest = async (
+    req: IncomingMessage & { body?: unknown; rawBody?: string },
+    res: ServerResponse
+  ): Promise<void> => {
+    const method = (req.method || 'GET').toUpperCase();
+    const parsedUrl = new URL(req.url || '/', 'http://localhost');
+    const rewrittenPath = parsedUrl.searchParams.get('__path');
+    const pathname = rewrittenPath
+      ? rewrittenPath.startsWith('/')
+        ? rewrittenPath.split('?')[0]
+        : `/${rewrittenPath.split('?')[0]}`
+      : parsedUrl.pathname;
+
+    if (method === 'GET' && (pathname === '/api/health' || pathname === '/api/index')) {
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    activeHttpRequestDepth += 1;
+    let ended = false;
+    let bufferedEnd: unknown;
+    const interceptedRes = new Proxy(res, {
+      get(target, prop) {
+        if (prop === 'headersSent') {
+          return ended || target.headersSent;
+        }
+        if (prop === 'end') {
+          return (chunk?: unknown) => {
+            ended = true;
+            if (chunk !== undefined) bufferedEnd = chunk;
+            return target;
+          };
+        }
+        const val = Reflect.get(target, prop, target);
+        return typeof val === 'function' ? val.bind(target) : val;
+      },
+      set(target, prop, value) {
+        return Reflect.set(target, prop, value, target);
+      },
+    });
+
+    try {
+      await ensureRemoteStoreSynced();
+      syncBackgroundTasks();
+      await dispatchRequest(req, interceptedRes, method, pathname);
+    } catch (err) {
+      console.error('API storage/request error:', err);
+      if (!interceptedRes.headersSent) {
+        sendJson(interceptedRes, 500, {
+          error: 'Unable to sync account storage right now. Please try again.',
+        });
+      }
+    } finally {
+      if (upstashDirty && isUpstashConfigured()) {
+        upstashDirty = false;
+        try {
+          await queueUpstashFlush(store);
+        } catch (flushErr) {
+          console.error('Failed to flush store to Upstash Redis:', flushErr);
+          if (!res.headersSent) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            bufferedEnd = JSON.stringify({
+              error: 'Unable to save changes to persistent storage. Please try again.',
+            });
+            ended = true;
+          }
+        }
+      }
+      activeHttpRequestDepth = Math.max(0, activeHttpRequestDepth - 1);
+      if (ended && !res.headersSent) {
+        res.end(bufferedEnd);
+      }
     }
   };
 

@@ -1,7 +1,7 @@
 import type { GlowProductPlan } from '../types/glow';
 
 export const GLOW_UGANDA_POSTER = '/assets/aistudio/image_9cee8951__1__00fb2cbb.jpg';
-export const GLOW_WELCOME_POSTER = '/assets/aistudio/image_a11618fe__1__883e8e35.jpg';
+export const GLOW_WELCOME_POSTER = '/assets/glow_welcome_showcase.jpg';
 
 export const COUNTRY_CODES = [
   { label: 'Uganda +256', code: '+256', country: 'Uganda' },

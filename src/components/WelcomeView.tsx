@@ -66,7 +66,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 items-stretch">
           {/* Attached Glow Cosmetic Products Seasonal Poster */}
           <div className="lg:col-span-6 flex items-center justify-center">
-            <div className="w-full max-w-md lg:max-w-none rounded-3xl overflow-hidden border border-[#F2DADA] bg-[#FFF8F8] shadow-sm relative aspect-[3/4]">
+            <div className="w-full max-w-md lg:max-w-none rounded-3xl overflow-hidden border border-[#F2DADA] bg-[#FFF8F8] shadow-sm relative aspect-[4/5]">
               {!posterError ? (
                 <img
                   src={GLOW_WELCOME_POSTER}
@@ -130,10 +130,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               </div>
 
               <div className="pt-4 border-t border-[#F2DADA] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E5656]">
-                <span>@glowcosmeticsug</span>
-                <span>·</span>
-                <span>Glow Cosmetics Ug</span>
-                <span>·</span>
+                <span>GLOW UGANDA</span>
                 <span>Kampala, Uganda</span>
               </div>
             </div>

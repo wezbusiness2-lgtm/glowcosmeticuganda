@@ -1,6 +1,6 @@
 export type ProductCategoryFilter = 'All' | 'Daily Care' | 'Targeted Care' | 'Luxury Sets';
 
-export type NavTab = 'home' | 'plans' | 'team' | 'help' | 'profile';
+export type NavTab = 'home' | 'plans' | 'team' | 'profile';
 
 export type ProductForm = 'soap' | 'serum' | 'lotion' | 'butter' | 'milk' | 'scrub' | 'cream' | 'kit' | 'hamper' | 'spa';
 
@@ -42,6 +42,7 @@ export type TransactionType =
   | 'Product Activation'
   | 'Daily Income'
   | 'Referral Bonus'
+  | 'Team Bonus'
   | 'Admin Grant'
   | 'Admin Adjustment';
 
@@ -54,12 +55,18 @@ export interface WalletTransaction {
   walletAffected: 'Bonus Wallet' | 'Withdrawable Wallet' | 'Split Wallets';
   method: string;
   reference: string;
-  status: 'Pending' | 'Approved' | 'Completed' | 'Processing';
+  status: 'Pending' | 'Approved' | 'Completed' | 'Processing' | 'Failed' | 'Expired';
   createdAt: string;
+  expiresAt?: string;
   note: string;
   phoneNumber?: string;
   accountName?: string;
   collectionEmail?: string;
+  gatewayProvider?: string;
+  gatewayTxId?: string;
+  gatewayStatus?: string;
+  bonusDeducted?: number;
+  mainDeducted?: number;
 }
 
 export interface TeamMember {
@@ -82,6 +89,15 @@ export interface SupportTicket {
   reply?: string;
 }
 
+export type WithdrawPayoutMethod = 'MTN Mobile Money' | 'Airtel Money' | 'Bank Account';
+
+export interface BoundWithdrawAccount {
+  method: WithdrawPayoutMethod;
+  accountNumber: string;
+  accountName: string;
+  boundAt: string;
+}
+
 export interface GlowUserProfile {
   id: string;
   fullName: string;
@@ -96,6 +112,8 @@ export interface GlowUserProfile {
   hasVipPlan?: boolean;
   withdrawRestricted?: boolean;
   banned?: boolean;
+  boundWithdrawAccount?: BoundWithdrawAccount | null;
+  claimedMilestones?: string[];
   lastCheckInAt: string | null;
   createdAt: string;
 }
@@ -106,6 +124,8 @@ export interface UserDashboardState {
   transactions: WalletTransaction[];
   team: TeamMember[];
   tickets: SupportTicket[];
+  teamInvestment?: number;
+  claimedMilestones?: string[];
 }
 
 export interface AdminInvestorSummary {
@@ -120,6 +140,7 @@ export interface AdminInvestorSummary {
   withdrawableWallet: number;
   withdrawRestricted: boolean;
   banned: boolean;
+  boundWithdrawAccount?: BoundWithdrawAccount | null;
   createdAt: string;
   totalDeposited: number;
   totalWithdrawn: number;
@@ -127,6 +148,16 @@ export interface AdminInvestorSummary {
   totalInvitedMembers: number;
   totalInvitedInvestors: number;
   activePlans: ActiveProductPlan[];
+}
+
+export interface AdminReferralSummary {
+  referralCode: string;
+  referralEarnings: number;
+  teamInvestment: number;
+  teamSize: number;
+  claimedMilestones: string[];
+  team: TeamMember[];
+  transactions: WalletTransaction[];
 }
 
 export interface AdminOverviewResponse {
@@ -137,6 +168,7 @@ export interface AdminOverviewResponse {
     totalWithdraw: number;
   };
   investors: AdminInvestorSummary[];
+  adminReferral: AdminReferralSummary;
 }
 
 export interface ChatMessage {

@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Award,
   Ban,
+  Check,
   CheckCircle2,
+  Copy,
   Gift,
   Lock,
   MessageCircle,
@@ -11,11 +14,17 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
+  Trophy,
   Unlock,
   UserX,
   Users,
 } from 'lucide-react';
-import { GLOW_PRODUCT_PLANS, formatUGX } from '../data/glowPlans';
+import {
+  GLOW_FUNDING_RULES,
+  GLOW_PRODUCT_PLANS,
+  TEAM_BONUS_MILESTONES,
+  formatUGX,
+} from '../data/glowPlans';
 import { getAdminToken, glowApi } from '../lib/api';
 import type { AdminInvestorSummary, AdminOverviewResponse } from '../types/glow';
 import { AdminLiveChatPanel } from './AdminLiveChatPanel';
@@ -39,8 +48,9 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeSection, setActiveSection] = useState<'accounts' | 'chat'>('accounts');
+  const [activeSection, setActiveSection] = useState<'accounts' | 'referrals' | 'chat'>('accounts');
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
+  const [copiedAdminRef, setCopiedAdminRef] = useState<'code' | 'link' | null>(null);
 
   // Active modal state for Grant Bonus / VIP or Debit / Credit
   const [grantTarget, setGrantTarget] = useState<AdminInvestorSummary | null>(null);
@@ -251,6 +261,36 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
     }
   };
 
+  const handleCopyAdminReferral = async (text: string, type: 'code' | 'link') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedAdminRef(type);
+      setTimeout(() => setCopiedAdminRef(null), 2200);
+    } catch {
+      // Ignore clipboard restriction
+    }
+  };
+
+  const handleClaimAdminMilestone = async (
+    milestoneId: string,
+    title: string,
+    rewardAmount: number
+  ) => {
+    setActionError(null);
+    setBusyActionId(`admin-ms-${milestoneId}`);
+    try {
+      const next = await glowApi.admin.claimReferralMilestone(milestoneId);
+      setOverview(next);
+      showNotice(
+        `Claimed ${title} reward (${formatUGX(rewardAmount)}) into Admin referral earnings.`
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to claim milestone reward.');
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
   const filteredInvestors = (overview?.investors || []).filter((inv) => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
@@ -377,7 +417,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#FDF2F2] border border-[#F2DADA]">
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#FDF2F2] border border-[#F2DADA]">
                   <button
                     type="button"
                     onClick={() => setActiveSection('accounts')}
@@ -388,6 +428,18 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                     }`}
                   >
                     Investor Accounts
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('referrals')}
+                    className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      activeSection === 'referrals'
+                        ? 'bg-white text-[#991B1B] shadow-xs'
+                        : 'text-[#6E5656] hover:text-[#1A1111]'
+                    }`}
+                  >
+                    <Users className="w-4 h-4 text-[#991B1B]" />
+                    <span>Referral &amp; Invites</span>
                   </button>
                   <button
                     type="button"
@@ -434,6 +486,334 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
             <div className={activeSection === 'chat' ? 'block' : 'hidden'}>
               <AdminLiveChatPanel onTotalUnreadChange={setChatUnreadCount} />
             </div>
+
+            {activeSection === 'referrals' && overview?.adminReferral && (() => {
+              const adminRef = overview.adminReferral;
+              const adminInviteLink =
+                typeof window !== 'undefined'
+                  ? `${window.location.origin}/?ref=${adminRef.referralCode}`
+                  : `https://glow-uganda.app/?ref=${adminRef.referralCode}`;
+              const levels = [
+                { tier: 1 as const, label: 'Level 1 (Direct)', desc: 'Members who joined with Admin invite link', percent: 20 },
+                { tier: 2 as const, label: 'Level 2', desc: 'Members invited by Admin Level 1 partners', percent: 2 },
+                { tier: 3 as const, label: 'Level 3', desc: 'Members invited by Admin Level 2 partners', percent: 1 },
+              ];
+
+              return (
+                <div className="space-y-6">
+                  {/* Admin Invite Code & Shareable Link */}
+                  <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      <div className="flex items-center gap-3.5">
+                        <span className="w-12 h-12 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center shrink-0">
+                          <Users className="w-5 h-5 text-[#991B1B]" />
+                        </span>
+                        <div>
+                          <h2 className="font-display text-lg sm:text-xl text-[#1A1111]">
+                            Admin Invitation Link &amp; Code
+                          </h2>
+                          <p className="text-xs text-[#6E5656] mt-0.5">
+                            Invite investors directly under Admin · Permanent 6-character code
+                          </p>
+                        </div>
+                      </div>
+                      <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-xs text-[#6E5656]">
+                        <span>Code:</span>
+                        <span className="font-display text-sm text-[#991B1B] tracking-widest tabular-nums">
+                          {adminRef.referralCode}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <p className="text-xs sm:text-sm text-[#1A1111] tabular-nums break-all min-w-0">
+                        {adminInviteLink}
+                      </p>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAdminReferral(adminRef.referralCode, 'code')}
+                          className="min-h-[40px] px-3.5 rounded-xl border border-[#F2DADA] bg-white hover:bg-[#FCE8E8] text-xs text-[#991B1B] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          {copiedAdminRef === 'code' ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-[#15803D]" />
+                              <span className="text-[#15803D]">Code Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copy Code</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAdminReferral(adminInviteLink, 'link')}
+                          className="min-h-[40px] px-4 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          {copiedAdminRef === 'link' ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Link Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copy Invite Link</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Admin Referral Summary Metrics */}
+                  <section className="rounded-2xl glow-rose-surface border border-[#F2DADA] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#F2DADA] shadow-xs">
+                    <div className="p-5">
+                      <p className="text-xs text-[#6E5656] uppercase tracking-wider">Team Size</p>
+                      <p className="mt-1.5 font-display text-2xl text-[#1A1111] tabular-nums">
+                        {adminRef.teamSize} Users
+                      </p>
+                    </div>
+                    <div className="p-5">
+                      <p className="text-xs text-[#6E5656] uppercase tracking-wider">Team Investment</p>
+                      <p className="mt-1.5 font-display text-2xl text-[#991B1B] tabular-nums">
+                        {formatUGX(adminRef.teamInvestment)}
+                      </p>
+                    </div>
+                    <div className="p-5">
+                      <p className="text-xs text-[#6E5656] uppercase tracking-wider">
+                        Referral &amp; Bonus Earnings
+                      </p>
+                      <p className="mt-1.5 font-display text-2xl text-[#15803D] tabular-nums">
+                        {formatUGX(adminRef.referralEarnings)}
+                      </p>
+                    </div>
+                  </section>
+
+                  {/* Admin Team Rewards / Milestones */}
+                  <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-5 shadow-xs">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h2 className="font-display text-xl text-[#1A1111]">
+                          Admin Team Rewards
+                        </h2>
+                        <p className="text-[11px] tracking-[0.18em] text-[#991B1B] uppercase mt-1">
+                          EARN MILESTONE PRIZES
+                        </p>
+                      </div>
+                      <span className="w-11 h-11 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center shrink-0">
+                        <Trophy className="w-5 h-5 text-[#991B1B]" />
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {TEAM_BONUS_MILESTONES.map((milestone) => {
+                        const isClaimed = adminRef.claimedMilestones.includes(milestone.id);
+                        const progressPercent = Math.min(
+                          100,
+                          Math.floor((adminRef.teamInvestment / milestone.targetAmount) * 100)
+                        );
+                        const isUnlocked = adminRef.teamInvestment >= milestone.targetAmount;
+                        const isClaiming = busyActionId === `admin-ms-${milestone.id}`;
+
+                        return (
+                          <div
+                            key={milestone.id}
+                            className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-3.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <h3 className="font-display text-base text-[#1A1111]">
+                                  {milestone.title}
+                                </h3>
+                                <p className="text-xs text-[#6E5656] tabular-nums mt-0.5">
+                                  Target: UGX {milestone.targetAmount.toLocaleString('en-US')}
+                                </p>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <p className="text-[10px] tracking-[0.14em] text-[#6E5656] uppercase">
+                                  REWARD
+                                </p>
+                                <p className="font-display text-base text-[#991B1B] tabular-nums mt-0.5">
+                                  UGX {milestone.rewardAmount.toLocaleString('en-US')}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-xs text-[#6E5656] tabular-nums">
+                                <span>{progressPercent}% Complete</span>
+                                <span>
+                                  {Math.round(
+                                    Math.min(adminRef.teamInvestment, milestone.targetAmount)
+                                  ).toLocaleString('en-US')}{' '}
+                                  / {milestone.targetAmount.toLocaleString('en-US')}
+                                </span>
+                              </div>
+                              <div className="w-full h-2 rounded-full bg-[#F2DADA] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full glow-primary-gradient transition-all duration-300"
+                                  style={{ width: `${progressPercent}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            {isClaimed ? (
+                              <div className="w-full min-h-[38px] rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] text-xs inline-flex items-center justify-center gap-1.5">
+                                <CheckCircle2 className="w-4 h-4" />
+                                <span>Reward Claimed</span>
+                              </div>
+                            ) : isUnlocked ? (
+                              <button
+                                type="button"
+                                disabled={isClaiming}
+                                onClick={() =>
+                                  handleClaimAdminMilestone(
+                                    milestone.id,
+                                    milestone.title,
+                                    milestone.rewardAmount
+                                  )
+                                }
+                                className="w-full min-h-[38px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                              >
+                                <Trophy className="w-3.5 h-3.5" />
+                                <span>{isClaiming ? 'Claiming...' : 'Claim Reward'}</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled
+                                className="w-full min-h-[38px] rounded-xl bg-[#F5E5E5] border border-[#E5CECE] text-[#6E5656] text-xs tracking-[0.14em] uppercase inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                              >
+                                <Lock className="w-3.5 h-3.5" />
+                                <span>LOCKED</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  {/* 3-Level Breakdown & Invited Team Roster */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs">
+                      <div className="flex items-center justify-between">
+                        <h2 className="font-display text-lg text-[#1A1111]">Commission Levels</h2>
+                        <span className="text-xs text-[#991B1B]">
+                          {GLOW_FUNDING_RULES.referralRates.map((r) => `${r.percent}%`).join(' · ')}
+                        </span>
+                      </div>
+                      <div className="divide-y divide-[#F5E5E5]">
+                        {levels.map((lvl) => {
+                          const members = adminRef.team.filter((m) => m.tier === lvl.tier);
+                          const earned = members.reduce((s, m) => s + m.commissionEarned, 0);
+                          return (
+                            <div
+                              key={lvl.tier}
+                              className="py-3.5 flex items-center justify-between gap-3"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="w-10 h-10 rounded-xl bg-[#FCE8E8] flex items-center justify-center shrink-0">
+                                  <Award className="w-4 h-4 text-[#991B1B]" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="text-sm text-[#1A1111]">{lvl.label}</p>
+                                  <p className="text-xs text-[#6E5656] truncate">{lvl.desc}</p>
+                                </div>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <p className="font-display text-base text-[#991B1B] tabular-nums">
+                                  {lvl.percent}%
+                                </p>
+                                <p className="text-xs text-[#6E5656] tabular-nums">
+                                  {members.length} · {formatUGX(earned)}
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+
+                    <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs">
+                      <h2 className="font-display text-lg text-[#1A1111]">
+                        Admin Invited Team ({adminRef.team.length})
+                      </h2>
+                      {adminRef.team.length === 0 ? (
+                        <div className="py-8 text-center text-xs sm:text-sm text-[#6E5656]">
+                          No investors have registered using the Admin referral code yet.
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-[#F5E5E5] max-h-72 overflow-y-auto pr-1">
+                          {adminRef.team.map((member) => (
+                            <div
+                              key={member.id}
+                              className="py-3 flex items-center justify-between gap-3 text-xs sm:text-sm"
+                            >
+                              <div>
+                                <p className="text-[#1A1111]">{member.fullName}</p>
+                                <p className="text-xs text-[#6E5656] tabular-nums mt-0.5">
+                                  Level {member.tier} · {member.phoneMasked} ·{' '}
+                                  {member.activePlansCount} active plan
+                                  {member.activePlansCount === 1 ? '' : 's'}
+                                </p>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-[#15803D] tabular-nums">
+                                  +{formatUGX(member.commissionEarned)}
+                                </p>
+                                <p className="text-[11px] text-[#6E5656]">
+                                  {new Date(member.joinedAt).toLocaleDateString()}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  </div>
+
+                  {/* Admin Referral & Team Bonus Commission History */}
+                  <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs">
+                    <h2 className="font-display text-lg text-[#1A1111]">
+                      Admin Commission &amp; Team Bonus Ledger
+                    </h2>
+                    {adminRef.transactions.length === 0 ? (
+                      <p className="text-xs sm:text-sm text-[#6E5656] py-4">
+                        Commission credits and claimed milestone prizes will appear here when your invited team activates VIP plans.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[#F5E5E5]">
+                        {adminRef.transactions.map((tx) => (
+                          <div
+                            key={tx.id}
+                            className="py-3 flex items-center justify-between gap-4 text-xs sm:text-sm"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-[#1A1111] truncate">
+                                {tx.type} · {tx.method}
+                              </p>
+                              <p className="text-xs text-[#6E5656] truncate mt-0.5">{tx.note}</p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="text-[#15803D] tabular-nums">
+                                +{formatUGX(tx.amount)}
+                              </p>
+                              <p className="text-[11px] text-[#6E5656] tabular-nums">
+                                {tx.reference} · {new Date(tx.createdAt).toLocaleDateString()}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              );
+            })()}
 
             {activeSection === 'accounts' && (
               <>

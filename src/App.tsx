@@ -4,7 +4,6 @@ import { AdminConsoleView } from './components/AdminConsoleView';
 import { AuthView } from './components/AuthView';
 import { BottomNav, TopHeader } from './components/BottomNav';
 import { GlowHomeView } from './components/GlowHomeView';
-import { HelpDeskView } from './components/HelpDeskView';
 import { MyPlansView } from './components/MyPlansView';
 import { ProfileView } from './components/ProfileView';
 import { TeamView } from './components/TeamView';
@@ -41,13 +40,6 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const navigateToAdmin = () => {
-    if (window.location.pathname !== '/admin') {
-      window.history.pushState(null, '', '/admin');
-    }
-    setIsAdminRoute(true);
-  };
-
   const navigateToInvestorApp = () => {
     if (window.location.pathname !== '/') {
       window.history.pushState(null, '', '/');
@@ -56,6 +48,10 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (isAdminRoute) {
+      setCheckingSession(false);
+      return;
+    }
     let active = true;
     glowApi
       .getSession()
@@ -71,7 +67,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAdminRoute]);
 
   const showSuccessToast = (message: string) => {
     setToast(message);
@@ -104,7 +100,6 @@ export default function App() {
           setDashboard(state);
           setActiveTab('home');
         }}
-        onOpenAdmin={navigateToAdmin}
       />
     );
   }
@@ -116,7 +111,6 @@ export default function App() {
         onSelectTab={setActiveTab}
         onOpenNotifications={() => setShowNotifications(true)}
         onOpenHistory={() => setShowHistory(true)}
-        onOpenAdmin={navigateToAdmin}
         notificationsCount={dashboard.transactions.length}
       />
 
@@ -149,7 +143,6 @@ export default function App() {
             onOpenHistory={() => setShowHistory(true)}
             onGoToProducts={() => setActiveTab('plans')}
             onGoToTeam={() => setActiveTab('team')}
-            onGoToHelpDesk={() => setActiveTab('help')}
             onDashboardUpdated={(nextState, message) => {
               setDashboard(nextState);
               showSuccessToast(message);
@@ -158,19 +151,16 @@ export default function App() {
         )}
 
         {activeTab === 'plans' && (
-          <MyPlansView
-            activePlans={dashboard.activePlans}
-            onSelectPlan={(plan) => setSelectedPlan(plan)}
-          />
+          <MyPlansView onSelectPlan={(plan) => setSelectedPlan(plan)} />
         )}
 
-        {activeTab === 'team' && <TeamView user={dashboard.user} team={dashboard.team} />}
-
-        {activeTab === 'help' && (
-          <HelpDeskView
+        {activeTab === 'team' && (
+          <TeamView
             user={dashboard.user}
-            tickets={dashboard.tickets}
-            onTicketCreated={(nextState, message) => {
+            team={dashboard.team}
+            teamInvestment={dashboard.teamInvestment}
+            claimedMilestones={dashboard.claimedMilestones}
+            onDashboardUpdated={(nextState, message) => {
               setDashboard(nextState);
               showSuccessToast(message);
             }}
@@ -180,6 +170,8 @@ export default function App() {
         {activeTab === 'profile' && (
           <ProfileView
             user={dashboard.user}
+            activePlans={dashboard.activePlans}
+            onExploreProducts={() => setActiveTab('plans')}
             onUpdated={(nextState, message) => {
               setDashboard(nextState);
               showSuccessToast(message);
@@ -188,7 +180,6 @@ export default function App() {
               setDashboard(null);
               setActiveTab('home');
             }}
-            onOpenAdmin={navigateToAdmin}
           />
         )}
       </main>
@@ -201,12 +192,15 @@ export default function App() {
           onClose={() => setShowDeposit(false)}
           onRequestCreated={(nextState) => {
             setDashboard(nextState);
-            showSuccessToast('Mobile money prompt sent. Approve on your phone, then tap Check now.');
+            showSuccessToast(
+              'Mobile money prompt sent. Confirm PIN on your phone within 5 minutes or the request will expire.'
+            );
           }}
           onConfirmed={(nextState) => {
             setDashboard(nextState);
-            showSuccessToast('Deposit confirmed and added to your Withdrawable Wallet.');
+            showSuccessToast('Deposit confirmed by payment gateway and added to your wallet.');
           }}
+          onStatusSync={setDashboard}
         />
       )}
 
@@ -222,9 +216,17 @@ export default function App() {
             setShowWithdraw(false);
             setActiveTab('plans');
           }}
+          onGoToMine={() => {
+            setShowWithdraw(false);
+            setActiveTab('profile');
+          }}
+          onRequestCreated={(nextState) => {
+            setDashboard(nextState);
+            showSuccessToast('Withdrawal submitted and awaiting payment gateway confirmation.');
+          }}
           onSuccess={(nextState) => {
             setDashboard(nextState);
-            showSuccessToast('Withdrawal submitted (15% fee applied · 9am - 9pm window).');
+            showSuccessToast('Withdrawal confirmed by payment gateway.');
           }}
         />
       )}
@@ -259,7 +261,7 @@ export default function App() {
           onGoToDeposit={() => setShowDeposit(true)}
           onViewMyPlans={() => {
             setSelectedPlan(null);
-            setActiveTab('plans');
+            setActiveTab('profile');
           }}
           onSuccess={(nextState) => {
             setDashboard(nextState);

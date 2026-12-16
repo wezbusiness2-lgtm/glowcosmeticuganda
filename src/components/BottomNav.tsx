@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import {
   Bell,
-  HelpCircle,
   Home,
   Menu,
   Package,
   Receipt,
-  ShieldCheck,
   User,
   Users,
   X,
@@ -26,7 +24,6 @@ const NAV_ITEMS: {
   { id: 'home', label: 'Home', icon: Home },
   { id: 'plans', label: 'Product', icon: Package },
   { id: 'team', label: 'Team', icon: Users },
-  { id: 'help', label: 'Help', icon: HelpCircle },
   { id: 'profile', label: 'Mine', icon: User },
 ];
 
@@ -36,7 +33,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
       aria-label="Mobile navigation"
       className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#F2DADA]"
     >
-      <div className="max-w-md mx-auto px-2 py-1.5 grid grid-cols-5 items-center gap-1">
+      <div className="max-w-md mx-auto px-2 py-1.5 grid grid-cols-4 items-center gap-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -64,14 +61,12 @@ export const TopHeader: React.FC<{
   onSelectTab: (tab: NavTab) => void;
   onOpenNotifications: () => void;
   onOpenHistory: () => void;
-  onOpenAdmin: () => void;
   notificationsCount: number;
 }> = ({
   activeTab,
   onSelectTab,
   onOpenNotifications,
   onOpenHistory,
-  onOpenAdmin,
   notificationsCount,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -242,18 +237,6 @@ export const TopHeader: React.FC<{
                 </button>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerOpen(false);
-                onOpenAdmin();
-              }}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>Admin Console</span>
-            </button>
           </aside>
         </div>
       )}

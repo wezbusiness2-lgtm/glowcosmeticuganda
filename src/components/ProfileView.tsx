@@ -1,38 +1,100 @@
 import React, { useState } from 'react';
-import { LogOut, ShieldCheck } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  ExternalLink,
+  Landmark,
+  Link2,
+  LogOut,
+  ShieldCheck,
+} from 'lucide-react';
+import { GLOW_PRODUCT_PLANS, formatUGX } from '../data/glowPlans';
 import { glowApi } from '../lib/api';
-import type { GlowUserProfile, UserDashboardState } from '../types/glow';
+import type {
+  ActiveProductPlan,
+  GlowUserProfile,
+  UserDashboardState,
+  WithdrawPayoutMethod,
+} from '../types/glow';
+import { InvestorLiveChat } from './InvestorLiveChat';
 import { UgandaFlag } from './UgandaFlag';
 
 interface ProfileViewProps {
   user: GlowUserProfile;
+  activePlans: ActiveProductPlan[];
+  onExploreProducts: () => void;
   onUpdated: (state: UserDashboardState, message: string) => void;
   onLoggedOut: () => void;
-  onOpenAdmin: () => void;
 }
+
+const FAQS = [
+  {
+    q: 'What are GLOW UGANDA’s Welcome Bonus & Daily Check-in Rules?',
+    a: 'New registration awards 2,000 UGX and Daily Check-in awards 200 UGX once a day (resetting every 24 hours). Welcome bonus and daily check-in credits cannot buy VIP plans or generate referral bonuses, and unlock for withdrawal after you complete a successful deposit (min 15,000 UGX) and have a VIP product plan.',
+  },
+  {
+    q: 'How does daily product income reflect and how do withdrawals work?',
+    a: 'Manual claiming is disabled. All daily income from active 60-day GLOW UGANDA skincare products reflects automatically in your Main Wallet every 24 hours. Withdrawals activate after having a VIP product plan and bonding your withdrawal account, with a 3,000 UGX minimum daily from 9am - 9pm and a 15% withdrawal fee.',
+  },
+  {
+    q: 'How does the 20-2-1 Referral System work?',
+    a: 'When someone registers with your referral code and activates a VIP product using deposited/earned funds, you earn 20% on Level 1, 2% on Level 2, and 1% on Level 3 directly into your Main Wallet.',
+  },
+];
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   user,
+  activePlans,
+  onExploreProducts,
   onUpdated,
   onLoggedOut,
-  onOpenAdmin,
 }) => {
-  const [fullName, setFullName] = useState(user.fullName);
-  const [email, setEmail] = useState(user.email || '');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const bonded = user.boundWithdrawAccount ?? null;
+  const [method, setMethod] = useState<WithdrawPayoutMethod>(
+    bonded?.method ?? 'MTN Mobile Money'
+  );
+  const [accountNumber, setAccountNumber] = useState(
+    bonded?.accountNumber ?? `0${user.phone.replace(/^0+/, '')}`
+  );
+  const [accountName, setAccountName] = useState(bonded?.accountName ?? user.fullName);
+  const [savingBond, setSavingBond] = useState(false);
+  const [bondError, setBondError] = useState<string | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  const handleSave = async (e: React.FormEvent) => {
+  const totalInvested = activePlans.reduce((acc, p) => acc + p.investAmount, 0);
+  const totalEarned = activePlans.reduce((acc, p) => acc + p.totalEarned, 0);
+  const activeCount = activePlans.filter((p) => p.status === 'Active').length;
+
+  const getNextCreditHours = (plan: ActiveProductPlan): number => {
+    if (plan.status !== 'Active' || plan.daysClaimed >= plan.cycleDays) {
+      return 0;
+    }
+    const elapsedMs = Date.now() - new Date(plan.lastClaimedAt).getTime();
+    const cycleMs = 24 * 60 * 60 * 1000;
+    if (elapsedMs >= cycleMs) {
+      return 0;
+    }
+    return Math.ceil((cycleMs - elapsedMs) / (60 * 60 * 1000));
+  };
+
+  const handleBindAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSaving(true);
+    setBondError(null);
+    setSavingBond(true);
     try {
-      const nextState = await glowApi.updateProfile({ fullName, email });
-      onUpdated(nextState, 'Profile details updated.');
+      const nextState = await glowApi.bindWithdrawAccount({
+        method,
+        accountNumber,
+        accountName,
+      });
+      onUpdated(nextState, 'Withdrawal account bonded to your GLOW UGANDA profile.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save profile.');
+      setBondError(
+        err instanceof Error ? err.message : 'Unable to bond withdrawal account.'
+      );
     } finally {
-      setSaving(false);
+      setSavingBond(false);
     }
   };
 
@@ -42,76 +104,159 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <p className="text-xs tracking-[0.18em] text-[#991B1B] uppercase">Mine &amp; Security</p>
         <h1 className="font-display text-2xl sm:text-3xl text-[#1A1111] tracking-tight mt-1">
-          Account &amp; Recovery Settings
+          Account Bonding, Plans &amp; Support
         </h1>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section className="lg:col-span-7 rounded-3xl bg-white border border-[#F2DADA] p-6 shadow-xs">
-          <h2 className="font-display text-lg text-[#1A1111] mb-4">Personal Details</h2>
-
-          {error && (
-            <div className="mb-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C]">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSave} className="space-y-4">
-            <div>
-              <label htmlFor="prof-name" className="block text-xs text-[#5A4747] mb-1.5">
-                Full name
-              </label>
-              <input
-                id="prof-name"
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="prof-email" className="block text-xs text-[#5A4747] mb-1.5">
-                Recovery email address
-              </label>
-              <input
-                id="prof-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
-                className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B]"
-              />
-            </div>
-
-            <div>
-              <span className="block text-xs text-[#5A4747] mb-1.5">
-                Registered Phone Number
-              </span>
-              <div className="w-full h-12 px-4 rounded-xl bg-[#FDF2F2] border border-[#F2DADA] text-sm text-[#1A1111] flex items-center gap-2.5 tabular-nums">
-                <UgandaFlag className="w-6 h-4" />
-                <span>
-                  {user.countryCode} {user.phone}
-                </span>
+      {/* Row 1: Account Bonding for Withdraw + Account Security */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <section className="lg:col-span-5 rounded-2xl bg-white border border-[#F2DADA] p-4 sm:p-5 shadow-xs space-y-3.5">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-[#FCE8E8] flex items-center justify-center shrink-0">
+                <Link2 className="w-4 h-4 text-[#991B1B]" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-display text-base text-[#1A1111] truncate">
+                  Account Bonding for Withdraw
+                </h2>
+                <p className="text-[11px] text-[#6E5656] truncate">
+                  {bonded
+                    ? 'Bonded once & locked for payouts'
+                    : 'Bind your payout account once'}
+                </p>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="min-h-[48px] px-6 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
+            <span
+              className={`px-2.5 py-0.5 rounded-md text-[11px] border shrink-0 ${
+                bonded
+                  ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
+                  : 'bg-[#FFF8F8] border-[#F2DADA] text-[#991B1B]'
+              }`}
             >
-              {saving ? 'Saving...' : 'Save Changes'}
-            </button>
-          </form>
+              {bonded ? 'Bonded & Locked' : 'Not Bonded'}
+            </span>
+          </div>
+
+          {bonded ? (
+            <div className="rounded-xl glow-rose-surface border border-[#F2DADA] p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[#15803D]">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Locked Once</span>
+                </span>
+                <span className="text-[11px] text-[#6E5656] tabular-nums">
+                  {new Date(bonded.boundAt).toLocaleDateString()}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#F2DADA]">
+                <div className="min-w-0">
+                  <p className="text-[11px] text-[#6E5656]">Channel</p>
+                  <p className="text-[#1A1111] truncate mt-0.5">{bonded.method}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] text-[#6E5656]">Number</p>
+                  <p className="text-[#991B1B] tabular-nums truncate mt-0.5">
+                    {bonded.accountNumber}
+                  </p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] text-[#6E5656]">Name</p>
+                  <p className="text-[#1A1111] truncate mt-0.5">{bonded.accountName}</p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              {bondError && (
+                <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]">
+                  {bondError}
+                </div>
+              )}
+
+              <form onSubmit={handleBindAccount} className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label htmlFor="bond-method" className="block text-[11px] text-[#5A4747] mb-1">
+                      Payout Channel
+                    </label>
+                    <select
+                      id="bond-method"
+                      value={method}
+                      onChange={(e) => setMethod(e.target.value as WithdrawPayoutMethod)}
+                      className="w-full h-10 px-3 rounded-lg bg-[#FFF8F8] border border-[#F2DADA] text-xs text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                    >
+                      <option value="MTN Mobile Money">MTN Mobile Money</option>
+                      <option value="Airtel Money">Airtel Money</option>
+                      <option value="Bank Account">Bank Account</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="bond-holder" className="block text-[11px] text-[#5A4747] mb-1">
+                      Account Holder Name
+                    </label>
+                    <input
+                      id="bond-holder"
+                      type="text"
+                      required
+                      value={accountName}
+                      onChange={(e) => setAccountName(e.target.value)}
+                      placeholder="Registered name"
+                      className="w-full h-10 px-3 rounded-lg bg-[#FFF8F8] border border-[#F2DADA] text-xs text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="bond-number" className="block text-[11px] text-[#5A4747] mb-1">
+                    {method === 'Bank Account'
+                      ? 'Bank Account Number'
+                      : 'Mobile Money Number (Uganda)'}
+                  </label>
+                  <div className="flex items-stretch rounded-lg bg-[#FFF8F8] border border-[#F2DADA] focus-within:border-[#991B1B] overflow-hidden">
+                    <div className="h-10 px-3 bg-[#FDF2F2] border-r border-[#F2DADA] flex items-center gap-1.5 shrink-0">
+                      {method === 'Bank Account' ? (
+                        <Landmark className="w-3.5 h-3.5 text-[#991B1B]" />
+                      ) : (
+                        <>
+                          <UgandaFlag className="w-4 h-3" />
+                          <span className="text-[11px] text-[#1A1111] tabular-nums">+256</span>
+                        </>
+                      )}
+                    </div>
+                    <input
+                      id="bond-number"
+                      type={method === 'Bank Account' ? 'text' : 'tel'}
+                      required
+                      value={accountNumber}
+                      onChange={(e) => setAccountNumber(e.target.value)}
+                      placeholder={
+                        method === 'Bank Account' ? 'Enter account number' : '0772104820'
+                      }
+                      className="flex-1 min-w-0 h-10 px-3 bg-transparent text-xs text-[#1A1111] tabular-nums placeholder:text-[#9A8181] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingBond}
+                  className="min-h-[40px] px-5 rounded-lg glow-primary-gradient hover:brightness-110 text-white text-xs transition-all duration-150 cursor-pointer disabled:opacity-60"
+                >
+                  {savingBond ? 'Bonding...' : 'Bond Withdraw Account'}
+                </button>
+              </form>
+            </>
+          )}
         </section>
 
-        <section className="lg:col-span-5 rounded-3xl bg-white border border-[#F2DADA] p-6 flex flex-col justify-between gap-6 shadow-xs">
+        <section className="lg:col-span-7 rounded-3xl bg-white border border-[#F2DADA] p-6 flex flex-col justify-between gap-6 shadow-xs">
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#FCE8E8] flex items-center justify-center">
@@ -124,6 +269,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             <dl className="pt-4 border-t border-[#F2DADA] space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-[#6E5656]">Registered Phone</dt>
+                <dd className="text-[#1A1111] inline-flex items-center gap-2 tabular-nums">
+                  <UgandaFlag className="w-5 h-3.5" />
+                  <span>
+                    {user.countryCode} {user.phone}
+                  </span>
+                </dd>
+              </div>
               <div className="flex justify-between">
                 <dt className="text-[#6E5656]">Referral Code</dt>
                 <dd className="tabular-nums text-[#991B1B]">{user.referralCode}</dd>
@@ -132,6 +286,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <dt className="text-[#6E5656]">Member Since</dt>
                 <dd className="text-[#1A1111] tabular-nums">
                   {new Date(user.createdAt).toLocaleDateString()}
+                </dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-[#6E5656]">Bonded Withdraw</dt>
+                <dd className={bonded ? 'text-[#15803D]' : 'text-[#B45309]'}>
+                  {bonded ? bonded.method : 'Not Bonded Yet'}
                 </dd>
               </div>
               <div className="flex justify-between">
@@ -155,30 +315,295 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </dl>
           </div>
 
-          <div className="space-y-2.5">
-            <a
-              href="/admin"
-              onClick={(e) => {
-                e.preventDefault();
-                onOpenAdmin();
-              }}
-              className="w-full min-h-[44px] px-4 rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-[#991B1B] text-xs flex items-center justify-center gap-2 transition-colors"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>Admin Console</span>
-            </a>
-
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="w-full min-h-[48px] px-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Sign out</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full min-h-[48px] px-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Sign out</span>
+          </button>
         </section>
       </div>
+
+      {/* Row 2: My Plans (Moved from Product Page) */}
+      <section aria-label="My active products" className="space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] tracking-[0.18em] text-[#991B1B] uppercase">My Plans</p>
+            <h2 className="font-display text-lg sm:text-xl text-[#1A1111] tracking-tight mt-0.5">
+              Active GLOW UGANDA Products
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onExploreProducts}
+            className="min-h-[38px] px-4 rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-[#991B1B] text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Browse Products
+          </button>
+        </div>
+
+        {/* Compact Summary Ledger */}
+        <div className="rounded-2xl bg-white border border-[#F2DADA] grid grid-cols-3 divide-x divide-[#F2DADA] shadow-xs">
+          <div className="p-3 sm:p-3.5">
+            <p className="text-[11px] text-[#6E5656] truncate">Active Plans</p>
+            <p className="mt-0.5 font-display text-base sm:text-xl text-[#1A1111] tabular-nums">
+              {activeCount}
+            </p>
+          </div>
+          <div className="p-3 sm:p-3.5">
+            <p className="text-[11px] text-[#6E5656] truncate">Total Invested</p>
+            <p className="mt-0.5 font-display text-sm sm:text-xl text-[#1A1111] tabular-nums truncate">
+              {formatUGX(totalInvested)}
+            </p>
+          </div>
+          <div className="p-3 sm:p-3.5">
+            <p className="text-[11px] text-[#6E5656] truncate">Income Reflected</p>
+            <p className="mt-0.5 font-display text-sm sm:text-xl text-[#15803D] tabular-nums truncate">
+              +{formatUGX(totalEarned)}
+            </p>
+          </div>
+        </div>
+
+        {/* Automatic 24-Hour Income Notice */}
+        <div className="rounded-xl glow-rose-surface border border-[#F2DADA] px-3.5 py-2.5 flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-lg bg-[#FCE8E8] flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#991B1B]" />
+          </div>
+          <p className="text-[11px] sm:text-xs text-[#3F2E2E] leading-snug">
+            Daily product income reflects automatically in your{' '}
+            <span className="text-[#1A1111]">Withdrawable Wallet</span> every 24h.
+          </p>
+        </div>
+
+        {activePlans.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-[#F2DADA] p-5 text-center space-y-2.5 shadow-xs">
+            <p className="font-display text-base text-[#1A1111]">No active products yet</p>
+            <p className="text-xs text-[#6E5656] max-w-md mx-auto">
+              Visit the Product page to activate any GLOW UGANDA skincare product and start
+              earning daily UGX income.
+            </p>
+            <div>
+              <button
+                type="button"
+                onClick={onExploreProducts}
+                className="min-h-[38px] px-4 rounded-xl glow-primary-gradient text-white text-xs cursor-pointer"
+              >
+                Explore Products
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {activePlans.map((plan) => {
+              const hoursLeft = getNextCreditHours(plan);
+              const progressPct = Math.min(
+                100,
+                Math.round((plan.daysClaimed / plan.cycleDays) * 100)
+              );
+              const catalogPlan = GLOW_PRODUCT_PLANS.find((p) => p.id === plan.planId);
+
+              return (
+                <article
+                  key={plan.id}
+                  className="rounded-2xl bg-white border border-[#F2DADA] p-4 flex flex-col justify-between gap-3 shadow-xs"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {catalogPlan?.image && (
+                          <img
+                            src={catalogPlan.image}
+                            alt={plan.productName}
+                            referrerPolicy="no-referrer"
+                            className="w-10 h-10 rounded-xl object-cover border border-[#F2DADA] shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-[11px] text-[#6E5656] truncate">
+                            {plan.cycleDays}d · {plan.status}
+                          </p>
+                          <h3 className="font-display text-sm sm:text-base text-[#1A1111] truncate">
+                            {plan.productName}
+                          </h3>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-[10px] text-[#6E5656]">Daily</p>
+                        <p className="text-xs text-[#15803D] tabular-nums">
+                          +{formatUGX(plan.dailyIncome)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 space-y-1">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-[#6E5656]">Progress</span>
+                        <span className="text-[#1A1111] tabular-nums">
+                          Day {plan.daysClaimed}/{plan.cycleDays} ({progressPct}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-[#FDF2F2] overflow-hidden border border-[#F2DADA]">
+                        <div
+                          className="h-full bg-[#991B1B] rounded-full transition-all duration-300"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <dl className="mt-3 pt-2.5 border-t border-[#F5E5E5] grid grid-cols-2 gap-2 text-[11px]">
+                      <div>
+                        <dt className="text-[#6E5656]">Price</dt>
+                        <dd className="text-xs text-[#1A1111] tabular-nums">
+                          {formatUGX(plan.investAmount)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#6E5656]">Credited</dt>
+                        <dd className="text-xs text-[#991B1B] tabular-nums">
+                          {formatUGX(plan.totalEarned)}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  {plan.status === 'Completed' ? (
+                    <div className="min-h-[34px] px-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] flex items-center justify-center text-[11px] text-[#15803D]">
+                      60-Day Cycle Completed
+                    </div>
+                  ) : (
+                    <div className="min-h-[34px] px-3 rounded-lg bg-[#FFF8F8] border border-[#F2DADA] flex items-center justify-center gap-1.5 text-[11px] text-[#5A4747]">
+                      <Clock className="w-3.5 h-3.5 text-[#991B1B] shrink-0" />
+                      <span className="tabular-nums truncate">
+                        {hoursLeft > 0
+                          ? `Next credit in ${hoursLeft}h`
+                          : 'Settling 24h cycle'}
+                      </span>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Row 3: Official Groups & Channels */}
+      <section aria-label="Official community groups" className="space-y-3">
+        <div>
+          <p className="text-[11px] tracking-[0.18em] text-[#991B1B] uppercase">Groups</p>
+          <h2 className="font-display text-lg sm:text-xl text-[#1A1111] tracking-tight mt-0.5">
+            GLOW COSMETICS Channels &amp; Groups
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <a
+            href="https://whatsapp.com/channel/0029VbE8F4w2ZjCmOfuMbk2Q"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-2xl bg-white border border-[#F2DADA] hover:border-[#16A34A]/50 p-4 flex items-center justify-between gap-3 shadow-xs transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] flex items-center justify-center shrink-0">
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  className="w-5 h-5 fill-[#16A34A]"
+                >
+                  <path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.49 0 .16 5.33.16 11.9c0 2.1.55 4.15 1.59 5.95L0 24l6.33-1.66a11.87 11.87 0 0 0 5.73 1.46h.01c6.57 0 11.9-5.33 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42ZM12.06 21.8h-.01a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.84 9.84 0 0 1-1.51-5.26c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.82 9.82 0 0 1 2.9 6.99c0 5.45-4.44 9.9-9.88 9.9Zm5.42-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35Z" />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <p className="font-display text-sm text-[#1A1111] truncate">
+                  WhatsApp Channel
+                </p>
+                <p className="text-[11px] text-[#6E5656] truncate">
+                  Follow GLOW COSMETICS on WhatsApp
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1.5 rounded-lg bg-[#ECFDF3] text-[#15803D] text-xs inline-flex items-center gap-1 shrink-0">
+              <span>Join</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </span>
+          </a>
+
+          <a
+            href="https://t.me/+cykem4y79LlhZTU0"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-2xl bg-white border border-[#F2DADA] hover:border-[#0284C7]/50 p-4 flex items-center justify-between gap-3 shadow-xs transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center shrink-0">
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  className="w-5 h-5 fill-[#0284C7]"
+                >
+                  <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42Z" />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <p className="font-display text-sm text-[#1A1111] truncate">
+                  Telegram Group
+                </p>
+                <p className="text-[11px] text-[#6E5656] truncate">
+                  Join official GLOW community group
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1.5 rounded-lg bg-[#EFF6FF] text-[#0284C7] text-xs inline-flex items-center gap-1 shrink-0">
+              <span>Join</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </span>
+          </a>
+        </div>
+      </section>
+
+      {/* Row 4: Live Chat with Admin (Moved from Help Page) */}
+      <InvestorLiveChat user={user} />
+
+      {/* Row 4: Frequently Asked (Moved from Help Page) */}
+      <section aria-label="Frequently Asked Questions" className="space-y-3">
+        <div>
+          <p className="text-xs tracking-[0.18em] text-[#991B1B] uppercase">Quick Answers</p>
+          <h2 className="font-display text-xl sm:text-2xl text-[#1A1111] mt-1">
+            Frequently Asked
+          </h2>
+        </div>
+        <div className="space-y-2.5">
+          {FAQS.map((item, idx) => {
+            const isOpen = openFaq === idx;
+            return (
+              <div
+                key={item.q}
+                className="rounded-2xl bg-white border border-[#F2DADA] overflow-hidden shadow-xs"
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpenFaq(isOpen ? null : idx)}
+                  className="w-full min-h-[52px] px-5 py-3.5 flex items-center justify-between gap-4 text-left text-sm text-[#1A1111] cursor-pointer"
+                >
+                  <span>{item.q}</span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#991B1B] shrink-0 transition-transform ${
+                      isOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="px-5 pb-4 text-xs sm:text-sm text-[#5A4747] leading-relaxed border-t border-[#F5E5E5] pt-3">
+                    {item.a}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 };

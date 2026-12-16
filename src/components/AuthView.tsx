@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { GLOW_FUNDING_RULES, GLOW_UGANDA_POSTER } from '../data/glowPlans';
 import { glowApi } from '../lib/api';
 import type { UserDashboardState } from '../types/glow';
 import { UgandaFlag } from './UgandaFlag';
+import { WelcomeView } from './WelcomeView';
 
 interface AuthViewProps {
   onAuthenticated: (state: UserDashboardState) => void;
-  onOpenAdmin: () => void;
 }
 
 const UGANDA_CODE = '+256';
@@ -20,13 +20,17 @@ function stripUgandaPrefix(raw: string): string {
   return trimmed;
 }
 
-export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated, onOpenAdmin }) => {
+export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
+  const [showWelcome, setShowWelcome] = useState(true);
   const [mode, setMode] = useState<'register' | 'signin'>('register');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [referralCode, setReferralCode] = useState('F302DA453AD86C55');
+  const [referralCode, setReferralCode] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase() || '';
+  });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,12 +78,35 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated, onOpenAdmin
     }
   };
 
+  if (showWelcome) {
+    return (
+      <WelcomeView
+        referralCode={referralCode || undefined}
+        onContinueToRegister={() => {
+          setError(null);
+          setMode('register');
+          setShowWelcome(false);
+        }}
+        onContinueToSignIn={() => {
+          setError(null);
+          setMode('signin');
+          setShowWelcome(false);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen glow-site-bg text-[#1A1111] flex flex-col">
       <header className="w-full border-b border-[#F2DADA] bg-white/95 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-8">
-          <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-            <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#FCE8E8] border border-[#F2DADA] shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowWelcome(true)}
+            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer hover:opacity-90"
+          >
+            <ArrowLeft className="w-4 h-4 text-[#991B1B] shrink-0" />
+            <span className="w-8 h-8 rounded-xl overflow-hidden bg-[#FCE8E8] border border-[#F2DADA] shrink-0">
               <img
                 src="/src/assets/images/glow_vitamin_c_serum_1797237758880.jpg"
                 alt="GLOW UGANDA"
@@ -90,7 +117,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated, onOpenAdmin
             <span className="font-display text-base sm:text-lg tracking-[0.12em] text-[#991B1B]">
               GLOW UGANDA
             </span>
-          </div>
+          </button>
           <span className="hidden sm:inline text-xs text-[#6E5656] whitespace-nowrap shrink-0">
             Premium Beauty &amp; Skincare
           </span>
@@ -281,8 +308,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated, onOpenAdmin
                     id="auth-referral"
                     type="text"
                     value={referralCode}
+                    maxLength={16}
                     onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-                    placeholder="Optional team referral code"
+                    placeholder="Optional referral code (e.g. GLW842)"
                     className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm tabular-nums tracking-wide text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
                   />
                 </div>
@@ -321,17 +349,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated, onOpenAdmin
               >
                 Preview instant demo account (+256 772 104 820)
               </button>
-
-              <a
-                href="/admin"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onOpenAdmin();
-                }}
-                className="text-[11px] text-[#8C7171] hover:text-[#991B1B] transition-colors py-1"
-              >
-                Admin Console
-              </a>
             </div>
           </div>
         </div>

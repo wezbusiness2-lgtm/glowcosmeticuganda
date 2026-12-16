@@ -1,13 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDownCircle,
   ArrowUpCircle,
   CheckCircle2,
   ChevronRight,
-  MessageCircle,
+  Clock,
   Receipt,
   Smartphone,
-  Sparkles,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -27,8 +26,23 @@ interface GlowHomeViewProps {
   onOpenHistory: () => void;
   onGoToProducts: () => void;
   onGoToTeam: () => void;
-  onGoToHelpDesk: () => void;
   onDashboardUpdated: (state: UserDashboardState, message: string) => void;
+}
+
+const DEPOSIT_EXPIRY_MS = 5 * 60 * 1000;
+
+function getDepositRemainingSeconds(tx: WalletTransaction, nowMs: number): number {
+  const expiresMs = tx.expiresAt
+    ? new Date(tx.expiresAt).getTime()
+    : new Date(tx.createdAt).getTime() + DEPOSIT_EXPIRY_MS;
+  if (!Number.isFinite(expiresMs)) return 0;
+  return Math.max(0, Math.ceil((expiresMs - nowMs) / 1000));
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
@@ -39,12 +53,13 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
   onOpenHistory,
   onGoToProducts,
   onGoToTeam,
-  onGoToHelpDesk,
   onDashboardUpdated,
 }) => {
   const [checkingIn, setCheckingIn] = useState(false);
   const [checkingTxId, setCheckingTxId] = useState<string | null>(null);
   const [checkInError, setCheckInError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const syncedExpiredRef = useRef<Set<string>>(new Set());
 
   const getKampalaDay = (dateOrMs: string | number) =>
     new Intl.DateTimeFormat('en-CA', {
@@ -85,12 +100,42 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
   };
 
   const handleCheckDeposit = async (txId: string) => {
+    setCheckInError(null);
     setCheckingTxId(txId);
     try {
       const nextState = await glowApi.checkDeposit(txId);
-      onDashboardUpdated(nextState, 'Payment confirmed and credited to your Withdrawable Wallet.');
+      if (nextState.gatewayConfirmed) {
+        onDashboardUpdated(
+          nextState,
+          nextState.gatewayMessage || 'Deposit confirmed by payment gateway and added to your wallet.'
+        );
+      } else {
+        onDashboardUpdated(
+          nextState,
+          nextState.gatewayMessage || 'Waiting for mobile money PIN confirmation on your phone.'
+        );
+      }
     } catch (err) {
       setCheckInError(err instanceof Error ? err.message : 'Unable to verify deposit.');
+    } finally {
+      setCheckingTxId(null);
+    }
+  };
+
+  const handleCheckWithdraw = async (txId: string) => {
+    setCheckInError(null);
+    setCheckingTxId(txId);
+    try {
+      const nextState = await glowApi.checkWithdraw(txId);
+      onDashboardUpdated(
+        nextState,
+        nextState.gatewayMessage ||
+          (nextState.gatewayConfirmed
+            ? 'Withdrawal confirmed by payment gateway.'
+            : 'Withdrawal is still processing with payment gateway.')
+      );
+    } catch (err) {
+      setCheckInError(err instanceof Error ? err.message : 'Unable to check withdrawal status.');
     } finally {
       setCheckingTxId(null);
     }
@@ -99,6 +144,38 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
   const activePendingDeposit = transactions.find(
     (t) => t.type === 'Deposit' && t.status === 'Pending'
   );
+  const pendingRemainingSeconds = activePendingDeposit
+    ? getDepositRemainingSeconds(activePendingDeposit, nowMs)
+    : 0;
+
+  useEffect(() => {
+    if (!activePendingDeposit) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [activePendingDeposit?.id]);
+
+  useEffect(() => {
+    if (!activePendingDeposit) return;
+    if (pendingRemainingSeconds > 0) return;
+    if (syncedExpiredRef.current.has(activePendingDeposit.id)) return;
+    syncedExpiredRef.current.add(activePendingDeposit.id);
+    glowApi
+      .checkDeposit(activePendingDeposit.id)
+      .then((nextState) => {
+        onDashboardUpdated(
+          nextState,
+          nextState.gatewayMessage ||
+            'Deposit request expired after 5 minutes without approval.'
+        );
+      })
+      .catch(() => {
+        // Ignore transient network errors; card displays expired state
+      });
+  }, [activePendingDeposit, pendingRemainingSeconds, onDashboardUpdated]);
+
   const recentRequests = transactions
     .filter((t) => t.type === 'Deposit' || t.type === 'Withdrawal')
     .slice(0, 3);
@@ -188,21 +265,19 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
           </div>
         </div>
 
-        {/* Bonus Wallet & Daily Check-in Strip */}
-        <div className="pt-4 border-t border-[#F2DADA] flex flex-wrap items-center justify-between gap-3">
-          <div>
+        {/* Bonus Wallet & Daily Check-in Card */}
+        <div className="rounded-2xl bg-white border border-[#F2DADA] p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+          <div className="space-y-1">
+            <p className="text-xs tracking-[0.1em] text-[#6E5656] uppercase">
+              Bonus &amp; Daily Check-in
+            </p>
+            <p className="font-display text-lg sm:text-xl text-[#991B1B] tabular-nums">
+              UGX {user.bonusWallet.toLocaleString('en-US')}
+            </p>
             <p className="text-xs text-[#6E5656]">
-              Bonus &amp; Check-in:{' '}
-              <span className="text-[#991B1B] tabular-nums">
-                UGX {user.bonusWallet.toLocaleString('en-US')}
-              </span>{' '}
-              <span className="text-[#6E5656]">
-                (
-                {user.hasVipPlan && user.hasSuccessfulDeposit
-                  ? 'Unlocked'
-                  : 'Unlocks after deposit & VIP'}
-                )
-              </span>
+              {user.hasVipPlan && user.hasSuccessfulDeposit
+                ? 'Unlocked for withdrawal'
+                : 'Unlocks after deposit & VIP'}
             </p>
           </div>
 
@@ -211,16 +286,15 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
               type="button"
               disabled={checkingIn}
               onClick={handleDailyCheckIn}
-              className="min-h-[40px] px-4 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              className="w-full sm:w-auto min-h-[54px] sm:min-h-[58px] px-6 sm:px-8 py-3 rounded-2xl glow-primary-gradient hover:brightness-110 text-white text-sm sm:text-base font-medium inline-flex items-center justify-center cursor-pointer disabled:opacity-60 shadow-xs transition-all duration-150"
             >
-              <Sparkles className="w-4 h-4" />
               <span>{checkingIn ? 'Claiming...' : 'Daily Check-in (+200 UGX)'}</span>
             </button>
           ) : (
-            <span className="min-h-[38px] px-3.5 rounded-xl bg-white border border-[#F2DADA] inline-flex items-center gap-1.5 text-xs text-[#15803D]">
+            <div className="w-full sm:w-auto min-h-[54px] sm:min-h-[58px] px-5 sm:px-7 py-3 rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] inline-flex items-center justify-center gap-2 text-xs sm:text-sm text-[#15803D]">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Checked in today · Resets in {checkInStatus.hoursLeft}h</span>
-            </span>
+            </div>
           )}
         </div>
 
@@ -248,32 +322,65 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
           {activePendingDeposit && (
             <section className="lg:col-span-5 rounded-2xl bg-[#FFF8F8] border border-[#991B1B]/30 p-5 sm:p-6 text-center space-y-3.5 shadow-xs">
               <div className="w-11 h-11 rounded-2xl bg-[#FCE8E8] flex items-center justify-center mx-auto">
-                <Smartphone className="w-5 h-5 text-[#991B1B]" />
+                {pendingRemainingSeconds <= 0 ? (
+                  <Clock className="w-5 h-5 text-[#DC2626]" />
+                ) : (
+                  <Smartphone className="w-5 h-5 text-[#991B1B]" />
+                )}
               </div>
               <div className="space-y-1">
-                <h2 className="font-display text-lg text-[#1A1111]">Approve on your phone</h2>
+                <h2 className="font-display text-lg text-[#1A1111]">
+                  {pendingRemainingSeconds <= 0 ? 'Deposit expired' : 'Approve on your phone'}
+                </h2>
                 <p className="text-xs sm:text-sm text-[#5A4747] leading-relaxed">
-                  A{' '}
-                  <span className="text-[#1A1111]">
-                    {activePendingDeposit.method.includes('Airtel') ? 'Airtel Money' : 'MTN'}
-                  </span>{' '}
-                  prompt for{' '}
-                  <span className="text-[#991B1B] tabular-nums">
-                    {formatUGX(activePendingDeposit.amount)}
-                  </span>{' '}
-                  was sent
-                  {activePendingDeposit.phoneNumber ? ` to ${activePendingDeposit.phoneNumber}` : ''}.
-                  Enter your PIN on your phone, then confirm below.
+                  {pendingRemainingSeconds <= 0 ? (
+                    <>
+                      Your {formatUGX(activePendingDeposit.amount)} deposit request expired after 5
+                      minutes without PIN approval.
+                    </>
+                  ) : (
+                    <>
+                      A{' '}
+                      <span className="text-[#1A1111]">
+                        {activePendingDeposit.method.includes('Airtel') ? 'Airtel Money' : 'MTN'}
+                      </span>{' '}
+                      prompt for{' '}
+                      <span className="text-[#991B1B] tabular-nums">
+                        {formatUGX(activePendingDeposit.amount)}
+                      </span>{' '}
+                      was sent
+                      {activePendingDeposit.phoneNumber
+                        ? ` to ${activePendingDeposit.phoneNumber}`
+                        : ''}
+                      . Enter your PIN on your phone within 5 minutes.
+                    </>
+                  )}
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={checkingTxId === activePendingDeposit.id}
-                onClick={() => handleCheckDeposit(activePendingDeposit.id)}
-                className="w-full min-h-[44px] px-5 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm cursor-pointer disabled:opacity-60"
-              >
-                {checkingTxId === activePendingDeposit.id ? 'Checking payment...' : 'Check now'}
-              </button>
+              {pendingRemainingSeconds > 0 ? (
+                <>
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#F2DADA] text-xs text-[#991B1B] tabular-nums">
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span>Expires in {formatCountdown(pendingRemainingSeconds)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={checkingTxId === activePendingDeposit.id}
+                    onClick={() => handleCheckDeposit(activePendingDeposit.id)}
+                    className="w-full min-h-[44px] px-5 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm cursor-pointer disabled:opacity-60"
+                  >
+                    {checkingTxId === activePendingDeposit.id ? 'Checking payment...' : 'Check now'}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenDeposit}
+                  className="w-full min-h-[44px] px-5 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm cursor-pointer"
+                >
+                  Start new deposit
+                </button>
+              )}
             </section>
           )}
 
@@ -296,7 +403,8 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
 
               <div className="divide-y divide-[#F5E5E5]">
                 {recentRequests.map((req) => {
-                  const isPending = req.status === 'Pending';
+                  const isPending = req.status === 'Pending' || req.status === 'Processing';
+                  const isFailed = req.status === 'Failed' || req.status === 'Expired';
                   const formattedDate = new Date(req.createdAt).toLocaleDateString('en-GB', {
                     day: '2-digit',
                     month: 'short',
@@ -314,7 +422,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                         <p className="text-xs text-[#6E5656] tabular-nums">
                           {formattedDate} · {req.method}
                         </p>
-                        {isPending && req.type === 'Deposit' && (
+                        {req.status === 'Pending' && req.type === 'Deposit' && (
                           <button
                             type="button"
                             disabled={checkingTxId === req.id}
@@ -322,6 +430,16 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                             className="mt-1 min-h-[34px] px-3.5 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
                           >
                             {checkingTxId === req.id ? 'Checking...' : 'Check payment'}
+                          </button>
+                        )}
+                        {req.status === 'Processing' && req.type === 'Withdrawal' && (
+                          <button
+                            type="button"
+                            disabled={checkingTxId === req.id}
+                            onClick={() => handleCheckWithdraw(req.id)}
+                            className="mt-1 min-h-[34px] px-3.5 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                          >
+                            {checkingTxId === req.id ? 'Checking...' : 'Check payout'}
                           </button>
                         )}
                       </div>
@@ -332,7 +450,11 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                         </p>
                         <p
                           className={`text-xs mt-0.5 ${
-                            isPending ? 'text-[#B45309]' : 'text-[#15803D]'
+                            isFailed
+                              ? 'text-[#DC2626]'
+                              : isPending
+                                ? 'text-[#B45309]'
+                                : 'text-[#15803D]'
                           }`}
                         >
                           {req.status === 'Completed' ? 'Approved' : req.status}
@@ -408,27 +530,6 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                 </p>
                 <p className="text-xs sm:text-sm text-[#6E5656] mt-0.5">
                   Your team and 20%, 2%, 1% referral rewards appear here.
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-[#991B1B] shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onGoToHelpDesk}
-            className="w-full rounded-2xl bg-white border border-[#F2DADA] hover:border-[#991B1B]/40 p-4 sm:p-5 flex items-center justify-between gap-4 text-left shadow-xs transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-4 min-w-0">
-              <span className="w-12 h-12 rounded-2xl bg-[#FCE8E8] flex items-center justify-center shrink-0">
-                <MessageCircle className="w-6 h-6 text-[#991B1B]" />
-              </span>
-              <div className="min-w-0">
-                <p className="font-display text-base sm:text-lg text-[#1A1111]">
-                  Help Desk &amp; Live Chat
-                </p>
-                <p className="text-xs sm:text-sm text-[#6E5656] mt-0.5">
-                  Chat live with GLOW UGANDA Admin and view funding rules.
                 </p>
               </div>
             </div>

@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   InvestorChatState,
   UserDashboardState,
+  WithdrawPayoutMethod,
 } from '../types/glow';
 
 const TOKEN_STORAGE_KEY = 'glow_uganda_auth_token';
@@ -110,6 +111,15 @@ export const glowApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  bindWithdrawAccount: (payload: {
+    method: WithdrawPayoutMethod;
+    accountNumber: string;
+    accountName: string;
+  }) =>
+    apiRequest<UserDashboardState>('/api/profile/bind-withdraw', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   deposit: (payload: {
     amount: number;
     method: 'MTN MoMo' | 'Airtel Money';
@@ -117,24 +127,47 @@ export const glowApi = {
     fullName: string;
     collectionEmail?: string;
   }) =>
-    apiRequest<UserDashboardState & { pendingRequestId?: string }>('/api/wallet/deposit', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    apiRequest<UserDashboardState & { pendingRequestId?: string; gatewayMessage?: string }>(
+      '/api/wallet/deposit',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
   checkDeposit: (txId: string) =>
-    apiRequest<UserDashboardState>(`/api/wallet/deposit/${encodeURIComponent(txId)}/check`, {
-      method: 'POST',
-    }),
+    apiRequest<UserDashboardState & { gatewayConfirmed?: boolean; gatewayMessage?: string }>(
+      `/api/wallet/deposit/${encodeURIComponent(txId)}/check`,
+      {
+        method: 'POST',
+      }
+    ),
   withdraw: (payload: { amount: number; method: string; destination: string }) =>
-    apiRequest<UserDashboardState>('/api/wallet/withdraw', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    apiRequest<UserDashboardState & { pendingRequestId?: string; gatewayMessage?: string }>(
+      '/api/wallet/withdraw',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+  checkWithdraw: (txId: string) =>
+    apiRequest<UserDashboardState & { gatewayConfirmed?: boolean; gatewayMessage?: string }>(
+      `/api/wallet/withdraw/${encodeURIComponent(txId)}/check`,
+      {
+        method: 'POST',
+      }
+    ),
   activatePlan: (planId: string) =>
     apiRequest<UserDashboardState>('/api/plans/activate', {
       method: 'POST',
       body: JSON.stringify({ planId }),
     }),
+  claimTeamMilestone: (milestoneId: string) =>
+    apiRequest<UserDashboardState>(
+      `/api/team/milestones/${encodeURIComponent(milestoneId)}/claim`,
+      {
+        method: 'POST',
+      }
+    ),
   createTicket: (payload: { topic: string; subject: string; message: string }) =>
     apiRequest<UserDashboardState>('/api/support/tickets', {
       method: 'POST',
@@ -195,6 +228,13 @@ export const glowApi = {
       return data;
     },
     getOverview: () => glowApi.admin.request<AdminOverviewResponse>('/api/admin/overview'),
+    claimReferralMilestone: (milestoneId: string) =>
+      glowApi.admin.request<AdminOverviewResponse>(
+        `/api/admin/referrals/milestones/${encodeURIComponent(milestoneId)}/claim`,
+        {
+          method: 'POST',
+        }
+      ),
     grant: (userId: string, payload: { bonusAmount?: number; planId?: string; note?: string }) =>
       glowApi.admin.request<AdminOverviewResponse>(
         `/api/admin/investors/${encodeURIComponent(userId)}/grant`,

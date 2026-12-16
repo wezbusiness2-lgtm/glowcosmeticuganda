@@ -5,7 +5,7 @@ import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
-import { GLOW_FUNDING_RULES, GLOW_PRODUCT_PLANS } from './src/data/glowPlans';
+import { GLOW_FUNDING_RULES, GLOW_PRODUCT_PLANS, TEAM_BONUS_MILESTONES } from './src/data/glowPlans';
 import type {
   ActiveProductPlan,
   AdminChatThread,
@@ -18,11 +18,25 @@ import type {
   TeamMember,
   UserDashboardState,
   WalletTransaction,
+  WithdrawPayoutMethod,
 } from './src/types/glow';
+import {
+  initiateGatewayDeposit,
+  initiateGatewayWithdraw,
+  verifyGatewayDeposit,
+  verifyGatewayWebhookRequest,
+  verifyGatewayWithdraw,
+} from './server/paymentGateway';
 
 interface StoredUser extends GlowUserProfile {
   passwordHash: string;
   passwordSalt: string;
+}
+
+interface AdminAccountStore {
+  referralCode: string;
+  withdrawableWallet: number;
+  claimedMilestones: string[];
 }
 
 interface StoreSchema {
@@ -31,6 +45,7 @@ interface StoreSchema {
     hash: string;
     salt: string;
   };
+  adminAccount?: AdminAccountStore;
   users: StoredUser[];
   activePlans: Record<string, ActiveProductPlan[]>;
   transactions: Record<string, WalletTransaction[]>;
@@ -41,7 +56,11 @@ interface StoreSchema {
   chatLastReadByInvestor?: Record<string, string>;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const ADMIN_ACCOUNT_ID = '__admin__';
+const BUNDLED_STORE_PATH = path.resolve(process.cwd(), '.data', 'glow-uganda-store.json');
+const DATA_DIR = process.env.VERCEL
+  ? path.resolve('/tmp', 'glow-uganda-data')
+  : path.resolve(process.cwd(), '.data');
 const STORE_PATH = path.join(DATA_DIR, 'glow-uganda-store.json');
 const PORT = Number(process.env.PORT || 3000);
 const COOKIE_NAME = 'glow_uganda_session';
@@ -65,8 +84,19 @@ function verifyPassword(password: string, hash: string, salt: string): boolean {
   return crypto.timingSafeEqual(candidate, stored);
 }
 
-function generateReferralCode(): string {
-  return crypto.randomBytes(8).toString('hex').toUpperCase();
+const REFERRAL_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateReferralCode(existingCodes?: Set<string>): string {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    let code = '';
+    for (let i = 0; i < 6; i += 1) {
+      code += REFERRAL_ALPHABET[crypto.randomInt(0, REFERRAL_ALPHABET.length)];
+    }
+    if (!existingCodes || !existingCodes.has(code)) {
+      return code;
+    }
+  }
+  return crypto.randomBytes(3).toString('hex').toUpperCase();
 }
 
 function generateReference(prefix: string): string {
@@ -97,18 +127,31 @@ function createInitialStore(): StoreSchema {
     email: 'samuel.okello@example.com',
     countryCode: '+256',
     phone: '772104820',
-    referralCode: 'F302DA453AD86C55',
+    referralCode: 'GLW842',
     referredBy: null,
     bonusWallet: GLOW_FUNDING_RULES.welcomeBonus + GLOW_FUNDING_RULES.dailyCheckInBonus,
     withdrawableWallet: 24300,
+    boundWithdrawAccount: {
+      method: 'MTN Mobile Money',
+      accountNumber: '0772104820',
+      accountName: 'Samuel Okello',
+      boundAt: fiveDaysAgo,
+    },
     lastCheckInAt: oneDayAgo,
     createdAt: fiveDaysAgo,
     passwordHash: demoPassword.hash,
     passwordSalt: demoPassword.salt,
   };
 
+  const usedCodes = new Set<string>([demoUser.referralCode]);
+
   return {
     secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+    adminAccount: {
+      referralCode: generateReferralCode(usedCodes),
+      withdrawableWallet: 0,
+      claimedMilestones: [],
+    },
     users: [demoUser],
     activePlans: {
       [demoId]: [
@@ -251,13 +294,62 @@ function createInitialStore(): StoreSchema {
   };
 }
 
+function ensureAdminAccount(targetStore: StoreSchema): AdminAccountStore {
+  const existingUserCodes = new Set(
+    (targetStore.users || []).map((u) => u.referralCode).filter(Boolean)
+  );
+  if (!targetStore.adminAccount) {
+    targetStore.adminAccount = {
+      referralCode: generateReferralCode(existingUserCodes),
+      withdrawableWallet: 0,
+      claimedMilestones: [],
+    };
+  } else {
+    if (
+      !targetStore.adminAccount.referralCode ||
+      existingUserCodes.has(targetStore.adminAccount.referralCode)
+    ) {
+      targetStore.adminAccount.referralCode = generateReferralCode(existingUserCodes);
+    }
+    if (!Number.isFinite(targetStore.adminAccount.withdrawableWallet)) {
+      targetStore.adminAccount.withdrawableWallet = 0;
+    }
+    if (!Array.isArray(targetStore.adminAccount.claimedMilestones)) {
+      targetStore.adminAccount.claimedMilestones = [];
+    }
+  }
+  targetStore.team = targetStore.team || {};
+  targetStore.team[ADMIN_ACCOUNT_ID] = targetStore.team[ADMIN_ACCOUNT_ID] || [];
+  targetStore.transactions = targetStore.transactions || {};
+  targetStore.transactions[ADMIN_ACCOUNT_ID] = targetStore.transactions[ADMIN_ACCOUNT_ID] || [];
+  return targetStore.adminAccount;
+}
+
 function loadStore(): StoreSchema {
   ensureDataDir();
   if (!fs.existsSync(STORE_PATH)) {
+    if (process.env.VERCEL && fs.existsSync(BUNDLED_STORE_PATH)) {
+      try {
+        const bundledRaw = fs.readFileSync(BUNDLED_STORE_PATH, 'utf8');
+        const bundled = JSON.parse(bundledRaw) as StoreSchema;
+        bundled.chats = bundled.chats || {};
+        bundled.chatLastReadByAdmin = bundled.chatLastReadByAdmin || {};
+        bundled.chatLastReadByInvestor = bundled.chatLastReadByInvestor || {};
+        ensureAdminAccount(bundled);
+        if (process.env.SESSION_SECRET) {
+          bundled.secret = process.env.SESSION_SECRET;
+        }
+        fs.writeFileSync(STORE_PATH, JSON.stringify(bundled, null, 2), 'utf8');
+        return bundled;
+      } catch {
+        // Fall through to default store creation
+      }
+    }
     const initial = createInitialStore();
     initial.chats = {};
     initial.chatLastReadByAdmin = {};
     initial.chatLastReadByInvestor = {};
+    ensureAdminAccount(initial);
     fs.writeFileSync(STORE_PATH, JSON.stringify(initial, null, 2), 'utf8');
     return initial;
   }
@@ -267,12 +359,27 @@ function loadStore(): StoreSchema {
     parsed.chats = parsed.chats || {};
     parsed.chatLastReadByAdmin = parsed.chatLastReadByAdmin || {};
     parsed.chatLastReadByInvestor = parsed.chatLastReadByInvestor || {};
+    const hadAdminAccount = Boolean(parsed.adminAccount?.referralCode);
+    ensureAdminAccount(parsed);
+    const demoUser = parsed.users?.find((u) => u.id === 'user_glow_uganda_demo');
+    if (demoUser && !demoUser.boundWithdrawAccount) {
+      demoUser.boundWithdrawAccount = {
+        method: 'MTN Mobile Money',
+        accountNumber: '0772104820',
+        accountName: demoUser.fullName,
+        boundAt: demoUser.createdAt || new Date().toISOString(),
+      };
+    }
+    if (!hadAdminAccount) {
+      fs.writeFileSync(STORE_PATH, JSON.stringify(parsed, null, 2), 'utf8');
+    }
     return parsed;
   } catch {
     const initial = createInitialStore();
     initial.chats = {};
     initial.chatLastReadByAdmin = {};
     initial.chatLastReadByInvestor = {};
+    ensureAdminAccount(initial);
     fs.writeFileSync(STORE_PATH, JSON.stringify(initial, null, 2), 'utf8');
     return initial;
   }
@@ -288,6 +395,44 @@ function saveStore(store: StoreSchema): void {
 let store = loadStore();
 
 const DAILY_CYCLE_MS = 24 * 60 * 60 * 1000;
+const DEPOSIT_EXPIRY_MS = 5 * 60 * 1000;
+
+function expireStaleDepositsForUser(userId: string): boolean {
+  const list = store.transactions[userId] || [];
+  if (list.length === 0) return false;
+  const nowMs = Date.now();
+  let changed = false;
+
+  for (const tx of list) {
+    if (tx.type !== 'Deposit' || tx.status !== 'Pending') continue;
+    const createdMs = new Date(tx.createdAt).getTime();
+    if (!tx.expiresAt && Number.isFinite(createdMs)) {
+      tx.expiresAt = new Date(createdMs + DEPOSIT_EXPIRY_MS).toISOString();
+      changed = true;
+    }
+    const expiresMs = tx.expiresAt
+      ? new Date(tx.expiresAt).getTime()
+      : createdMs + DEPOSIT_EXPIRY_MS;
+    if (Number.isFinite(expiresMs) && nowMs >= expiresMs) {
+      tx.status = 'Expired';
+      tx.gatewayStatus = 'EXPIRED';
+      tx.note = `Deposit request expired after 5 minutes without PIN approval (${tx.phoneNumber || tx.method})`;
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
+function expireAllStaleDeposits(): boolean {
+  let changed = false;
+  for (const user of store.users) {
+    if (expireStaleDepositsForUser(user.id)) {
+      changed = true;
+    }
+  }
+  return changed;
+}
 
 function settleAutomaticDailyIncomeForUser(user: StoredUser): boolean {
   if (user.banned) return false;
@@ -463,6 +608,77 @@ function getUgandaDayKey(dateOrMs: string | number): string {
   }).format(date);
 }
 
+type ReferrerNode =
+  | {
+      kind: 'user';
+      id: string;
+      referralCode: string;
+      referredBy: string | null;
+      user: StoredUser;
+    }
+  | {
+      kind: 'admin';
+      id: typeof ADMIN_ACCOUNT_ID;
+      referralCode: string;
+      referredBy: null;
+    };
+
+function findReferrerNode(code: string | null | undefined): ReferrerNode | null {
+  if (!code) return null;
+  const adminAcc = ensureAdminAccount(store);
+  if (adminAcc.referralCode === code) {
+    return {
+      kind: 'admin',
+      id: ADMIN_ACCOUNT_ID,
+      referralCode: adminAcc.referralCode,
+      referredBy: null,
+    };
+  }
+  const refUser = store.users.find((u) => u.referralCode === code);
+  if (!refUser) return null;
+  return {
+    kind: 'user',
+    id: refUser.id,
+    referralCode: refUser.referralCode,
+    referredBy: refUser.referredBy,
+    user: refUser,
+  };
+}
+
+function computeTeamInvestmentForCode(
+  rootCode: string,
+  ownerId: string
+): { teamInvestment: number; teamSize: number } {
+  const visitedUserIds = new Set<string>();
+  let frontierCodes = [rootCode];
+  let teamInvestment = 0;
+  let downlineUsersCount = 0;
+
+  for (let tier = 0; tier < 3; tier += 1) {
+    if (frontierCodes.length === 0) break;
+    const codeSet = new Set(frontierCodes);
+    const nextCodes: string[] = [];
+
+    for (const candidate of store.users) {
+      if (candidate.id === ownerId || visitedUserIds.has(candidate.id)) continue;
+      if (!candidate.referredBy || !codeSet.has(candidate.referredBy)) continue;
+      visitedUserIds.add(candidate.id);
+      downlineUsersCount += 1;
+      const plans = store.activePlans[candidate.id] || [];
+      teamInvestment += plans.reduce((sum, p) => sum + p.investAmount, 0);
+      nextCodes.push(candidate.referralCode);
+    }
+
+    frontierCodes = nextCodes;
+  }
+
+  const teamRosterLength = (store.team[ownerId] || []).length;
+  return {
+    teamInvestment,
+    teamSize: Math.max(downlineUsersCount, teamRosterLength),
+  };
+}
+
 function sanitizeUser(u: StoredUser): GlowUserProfile {
   const { passwordHash: _ph, passwordSalt: _ps, ...publicProfile } = u;
   return {
@@ -471,40 +687,52 @@ function sanitizeUser(u: StoredUser): GlowUserProfile {
     hasVipPlan: hasVipPlan(u.id),
     withdrawRestricted: Boolean(u.withdrawRestricted),
     banned: Boolean(u.banned),
+    boundWithdrawAccount: u.boundWithdrawAccount ?? null,
+    claimedMilestones: Array.isArray(u.claimedMilestones) ? u.claimedMilestones : [],
   };
 }
 
 function buildDashboard(user: StoredUser): UserDashboardState {
-  if (settleAutomaticDailyIncomeForUser(user)) {
+  const incomeChanged = settleAutomaticDailyIncomeForUser(user);
+  const expiredChanged = expireStaleDepositsForUser(user.id);
+  if (incomeChanged || expiredChanged) {
     saveStore(store);
   }
+  const { teamInvestment } = computeTeamInvestmentForCode(user.referralCode, user.id);
+  const claimedMilestones = Array.isArray(user.claimedMilestones) ? user.claimedMilestones : [];
   return {
     user: sanitizeUser(user),
     activePlans: store.activePlans[user.id] || [],
     transactions: (store.transactions[user.id] || []).slice(0, 80),
     team: store.team[user.id] || [],
     tickets: store.tickets[user.id] || [],
+    teamInvestment,
+    claimedMilestones,
   };
 }
 
 function syncReferrerTeamCount(targetUser: StoredUser, delta: number): void {
   let currentRefCode = targetUser.referredBy;
+  const seenRefIds = new Set<string>();
   for (const tier of [1, 2, 3] as const) {
     if (!currentRefCode) break;
-    const refUser = store.users.find((u) => u.referralCode === currentRefCode);
-    if (!refUser) break;
-    const memberRecord = (store.team[refUser.id] || []).find(
+    const node = findReferrerNode(currentRefCode);
+    if (!node || seenRefIds.has(node.id)) break;
+    seenRefIds.add(node.id);
+    const memberRecord = (store.team[node.id] || []).find(
       (m) => m.fullName === targetUser.fullName && m.tier === tier
     );
     if (memberRecord) {
       memberRecord.activePlansCount = Math.max(0, memberRecord.activePlansCount + delta);
     }
-    currentRefCode = refUser.referredBy;
+    currentRefCode = node.referredBy;
   }
 }
 
 function buildAdminOverview(): AdminOverviewResponse {
-  if (settleAllUsersDailyIncome()) {
+  const incomeChanged = settleAllUsersDailyIncome();
+  const expiredChanged = expireAllStaleDeposits();
+  if (incomeChanged || expiredChanged) {
     saveStore(store);
   }
 
@@ -521,7 +749,7 @@ function buildAdminOverview(): AdminOverviewResponse {
       .filter((t) => t.type === 'Deposit' && (t.status === 'Approved' || t.status === 'Completed'))
       .reduce((sum, t) => sum + Math.max(0, t.amount), 0);
     const userWithdrawn = txs
-      .filter((t) => t.type === 'Withdrawal')
+      .filter((t) => t.type === 'Withdrawal' && t.status !== 'Failed')
       .reduce((sum, t) => sum + Math.abs(t.amount), 0);
     const userInvested = plans.reduce((sum, p) => sum + p.investAmount, 0);
 
@@ -543,6 +771,7 @@ function buildAdminOverview(): AdminOverviewResponse {
       withdrawableWallet: u.withdrawableWallet,
       withdrawRestricted: Boolean(u.withdrawRestricted),
       banned: Boolean(u.banned),
+      boundWithdrawAccount: u.boundWithdrawAccount ?? null,
       createdAt: u.createdAt,
       totalDeposited: userDeposited,
       totalWithdrawn: userWithdrawn,
@@ -553,6 +782,9 @@ function buildAdminOverview(): AdminOverviewResponse {
     };
   });
 
+  const adminAcc = ensureAdminAccount(store);
+  const adminTeamStats = computeTeamInvestmentForCode(adminAcc.referralCode, ADMIN_ACCOUNT_ID);
+
   return {
     metrics: {
       totalMembersRegistered: store.users.length,
@@ -561,6 +793,15 @@ function buildAdminOverview(): AdminOverviewResponse {
       totalWithdraw,
     },
     investors,
+    adminReferral: {
+      referralCode: adminAcc.referralCode,
+      referralEarnings: adminAcc.withdrawableWallet,
+      teamInvestment: adminTeamStats.teamInvestment,
+      teamSize: adminTeamStats.teamSize,
+      claimedMilestones: adminAcc.claimedMilestones,
+      team: store.team[ADMIN_ACCOUNT_ID] || [],
+      transactions: (store.transactions[ADMIN_ACCOUNT_ID] || []).slice(0, 60),
+    },
   };
 }
 
@@ -597,21 +838,34 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
   next();
 }
 
-function setSessionCookie(res: Response, token: string): void {
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
+    secure: Boolean(isHttps),
     path: '/',
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 }
 
-async function startServer(): Promise<void> {
+export function createApiApp(options?: {
+  investorSockets?: Map<string, Set<WebSocket>>;
+  adminSockets?: Set<WebSocket>;
+}) {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.set('trust proxy', 1);
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+      },
+    })
+  );
 
-  const investorSockets = new Map<string, Set<WebSocket>>();
-  const adminSockets = new Set<WebSocket>();
+  const investorSockets = options?.investorSockets ?? new Map<string, Set<WebSocket>>();
+  const adminSockets = options?.adminSockets ?? new Set<WebSocket>();
 
   const sendWs = (ws: WebSocket, payload: unknown) => {
     if (ws.readyState === WebSocket.OPEN) {
@@ -632,12 +886,17 @@ async function startServer(): Promise<void> {
     }
   };
 
-  // Background 24h automatic income sweep every 60 seconds
-  setInterval(() => {
-    if (settleAllUsersDailyIncome()) {
+  const syncBackgroundTasks = () => {
+    const incomeChanged = settleAllUsersDailyIncome();
+    const expiredChanged = expireAllStaleDeposits();
+    if (incomeChanged || expiredChanged) {
       saveStore(store);
     }
-  }, 60_000);
+  };
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({ ok: true });
+  });
 
   // Register account: 2,000 UGX Welcome Bonus
   app.post('/api/auth/register', (req: Request, res: Response) => {
@@ -673,15 +932,16 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    const adminAcc = ensureAdminAccount(store);
     const refCodeInput =
       typeof referralCode === 'string' ? referralCode.trim().toUpperCase() : '';
-    const level1Referrer = refCodeInput
-      ? store.users.find((u) => u.referralCode === refCodeInput)
-      : undefined;
+    const level1Referrer = refCodeInput ? findReferrerNode(refCodeInput) : null;
 
     const { hash, salt } = hashPassword(password);
     const nowIso = new Date().toISOString();
     const userId = `user_${crypto.randomBytes(6).toString('hex')}`;
+    const usedCodes = new Set(store.users.map((u) => u.referralCode));
+    usedCodes.add(adminAcc.referralCode);
 
     const newUser: StoredUser = {
       id: userId,
@@ -689,10 +949,11 @@ async function startServer(): Promise<void> {
       email: cleanEmail,
       countryCode,
       phone: cleanPhone,
-      referralCode: generateReferralCode(),
+      referralCode: generateReferralCode(usedCodes),
       referredBy: level1Referrer ? level1Referrer.referralCode : null,
       bonusWallet: GLOW_FUNDING_RULES.welcomeBonus,
       withdrawableWallet: 0,
+      claimedMilestones: [],
       lastCheckInAt: null,
       createdAt: nowIso,
       passwordHash: hash,
@@ -717,10 +978,9 @@ async function startServer(): Promise<void> {
       },
     ];
 
-    const addTeamMember = (targetUser: StoredUser | undefined, tier: 1 | 2 | 3) => {
-      if (!targetUser) return;
-      store.team[targetUser.id] = store.team[targetUser.id] || [];
-      store.team[targetUser.id].unshift({
+    const addTeamMember = (ownerId: string, tier: 1 | 2 | 3) => {
+      store.team[ownerId] = store.team[ownerId] || [];
+      store.team[ownerId].unshift({
         id: `team_${crypto.randomBytes(4).toString('hex')}`,
         fullName: newUser.fullName,
         phoneMasked: maskPhone(newUser.countryCode, newUser.phone),
@@ -731,25 +991,18 @@ async function startServer(): Promise<void> {
       });
     };
 
-    if (level1Referrer) {
-      addTeamMember(level1Referrer, 1);
-      const level2Referrer = level1Referrer.referredBy
-        ? store.users.find((u) => u.referralCode === level1Referrer.referredBy)
-        : undefined;
-      if (level2Referrer) {
-        addTeamMember(level2Referrer, 2);
-        const level3Referrer = level2Referrer.referredBy
-          ? store.users.find((u) => u.referralCode === level2Referrer.referredBy)
-          : undefined;
-        if (level3Referrer) {
-          addTeamMember(level3Referrer, 3);
-        }
-      }
+    let currentNode: ReferrerNode | null = level1Referrer;
+    const seenRefIds = new Set<string>();
+    for (const tier of [1, 2, 3] as const) {
+      if (!currentNode || seenRefIds.has(currentNode.id)) break;
+      seenRefIds.add(currentNode.id);
+      addTeamMember(currentNode.id, tier);
+      currentNode = currentNode.referredBy ? findReferrerNode(currentNode.referredBy) : null;
     }
 
     saveStore(store);
     const token = signToken(newUser.id);
-    setSessionCookie(res, token);
+    setSessionCookie(req, res, token);
     res.status(201).json({ ...buildDashboard(newUser), token });
   });
 
@@ -772,11 +1025,11 @@ async function startServer(): Promise<void> {
       return;
     }
     const token = signToken(user.id);
-    setSessionCookie(res, token);
+    setSessionCookie(req, res, token);
     res.json({ ...buildDashboard(user), token });
   });
 
-  app.post('/api/auth/demo', (_req: Request, res: Response) => {
+  app.post('/api/auth/demo', (req: Request, res: Response) => {
     const demoUser = store.users.find((u) => u.id === 'user_glow_uganda_demo');
     if (!demoUser) {
       res.status(404).json({ error: 'Demo account unavailable.' });
@@ -787,7 +1040,7 @@ async function startServer(): Promise<void> {
       return;
     }
     const token = signToken(demoUser.id);
-    setSessionCookie(res, token);
+    setSessionCookie(req, res, token);
     res.json({ ...buildDashboard(demoUser), token });
   });
 
@@ -858,8 +1111,51 @@ async function startServer(): Promise<void> {
     res.json(buildDashboard(user));
   });
 
-  // Deposit: Minimum 15,000 UGX — creates Pending Mobile Money prompt until confirmed
-  app.post('/api/wallet/deposit', requireAuth, (req: AuthedRequest, res: Response) => {
+  app.post('/api/profile/bind-withdraw', requireAuth, (req: AuthedRequest, res: Response) => {
+    const user = req.currentUser!;
+    if (user.boundWithdrawAccount) {
+      res.status(409).json({
+        error: 'Your withdrawal account is already bonded and can only be bound once.',
+      });
+      return;
+    }
+    const { method, accountNumber, accountName } = req.body ?? {};
+    const allowedMethods: WithdrawPayoutMethod[] = [
+      'MTN Mobile Money',
+      'Airtel Money',
+      'Bank Account',
+    ];
+    if (typeof method !== 'string' || !allowedMethods.includes(method as WithdrawPayoutMethod)) {
+      res.status(400).json({ error: 'Select a valid withdrawal channel.' });
+      return;
+    }
+    const cleanNumber = typeof accountNumber === 'string' ? accountNumber.trim() : '';
+    if (cleanNumber.length < 6 || cleanNumber.length > 32) {
+      res.status(400).json({ error: 'Enter a valid mobile money or bank account number.' });
+      return;
+    }
+    if (method !== 'Bank Account' && cleanNumber.replace(/\D/g, '').length < 9) {
+      res.status(400).json({ error: 'Enter a valid mobile money phone number (at least 9 digits).' });
+      return;
+    }
+    const cleanName = typeof accountName === 'string' ? accountName.trim() : '';
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      res.status(400).json({ error: 'Enter the registered account holder name.' });
+      return;
+    }
+
+    user.boundWithdrawAccount = {
+      method: method as WithdrawPayoutMethod,
+      accountNumber: cleanNumber,
+      accountName: cleanName,
+      boundAt: new Date().toISOString(),
+    };
+    saveStore(store);
+    res.json(buildDashboard(user));
+  });
+
+  // Deposit: Minimum 15,000 UGX — initiated with payment gateway, confirmed only after PIN confirmation
+  app.post('/api/wallet/deposit', requireAuth, async (req: AuthedRequest, res: Response) => {
     const user = req.currentUser!;
     const { amount, method, phoneNumber, fullName, collectionEmail, accountRef } = req.body ?? {};
     const numAmount = Number(amount);
@@ -908,32 +1204,56 @@ async function startServer(): Promise<void> {
         : user.email || undefined;
 
     const rounded = Math.round(numAmount);
+    const nowMs = Date.now();
+    const createdAtIso = new Date(nowMs).toISOString();
+    const expiresAtIso = new Date(nowMs + DEPOSIT_EXPIRY_MS).toISOString();
     const txId = `tx_${crypto.randomBytes(5).toString('hex')}`;
-    const tx = {
+    const tx: WalletTransaction = {
       id: txId,
-      type: 'Deposit' as const,
+      type: 'Deposit',
       amount: rounded,
-      walletAffected: 'Withdrawable Wallet' as const,
+      walletAffected: 'Withdrawable Wallet',
       method: resolvedMethod,
       reference: generateReference('DEP'),
-      status: 'Pending' as const,
-      createdAt: new Date().toISOString(),
-      note: `Awaiting ${resolvedMethod} PIN approval on ${normalizedLocal} (${cleanName})`,
+      status: 'Pending',
+      createdAt: createdAtIso,
+      expiresAt: expiresAtIso,
+      note: `Awaiting ${resolvedMethod} PIN confirmation via payment gateway on ${normalizedLocal} (${cleanName}) · Expires in 5 mins`,
       phoneNumber: normalizedLocal,
       accountName: cleanName,
       collectionEmail: cleanEmail,
+      gatewayStatus: 'PENDING_PIN',
     };
+
+    const gw = await initiateGatewayDeposit({
+      tx,
+      email: cleanEmail,
+      phoneNumber: normalizedLocal,
+      fullName: cleanName,
+    });
+    if (gw.configured && !gw.accepted) {
+      res.status(400).json({ error: gw.message });
+      return;
+    }
+
+    tx.gatewayProvider = gw.provider;
+    if (gw.gatewayTxId) {
+      tx.gatewayTxId = gw.gatewayTxId;
+    }
 
     store.transactions[user.id] = store.transactions[user.id] || [];
     store.transactions[user.id].unshift(tx);
 
     saveStore(store);
-    res.json({ ...buildDashboard(user), pendingRequestId: txId });
+    res.json({ ...buildDashboard(user), pendingRequestId: txId, gatewayMessage: gw.message });
   });
 
-  // Check & confirm Pending Mobile Money deposit prompt
-  app.post('/api/wallet/deposit/:txId/check', requireAuth, (req: AuthedRequest, res: Response) => {
+  // Check payment gateway confirmation status for a Pending Deposit (credits only after gateway confirms PIN within 5 mins)
+  app.post('/api/wallet/deposit/:txId/check', requireAuth, async (req: AuthedRequest, res: Response) => {
     const user = req.currentUser!;
+    if (expireStaleDepositsForUser(user.id)) {
+      saveStore(store);
+    }
     const { txId } = req.params;
     const list = store.transactions[user.id] || [];
     const tx = list.find((item) => item.id === txId && item.type === 'Deposit');
@@ -942,18 +1262,77 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    if (tx.status === 'Pending') {
-      tx.status = 'Approved';
-      tx.note = `Confirmed ${tx.method} payment from ${tx.phoneNumber || user.phone} (${tx.accountName || user.fullName})`;
-      user.withdrawableWallet += tx.amount;
-      saveStore(store);
+    if (tx.status === 'Approved' || tx.status === 'Completed') {
+      res.json({
+        ...buildDashboard(user),
+        gatewayConfirmed: true,
+        gatewayMessage: 'Deposit already confirmed by payment gateway.',
+      });
+      return;
     }
 
-    res.json(buildDashboard(user));
+    if (tx.status === 'Expired') {
+      res.json({
+        ...buildDashboard(user),
+        gatewayConfirmed: false,
+        gatewayMessage:
+          'This deposit request expired after 5 minutes without approval. Please start a new deposit.',
+      });
+      return;
+    }
+
+    if (tx.status === 'Failed') {
+      res.json({
+        ...buildDashboard(user),
+        gatewayConfirmed: false,
+        gatewayMessage: 'Payment gateway reported this deposit failed or expired.',
+      });
+      return;
+    }
+
+    const check = await verifyGatewayDeposit(tx);
+    if (check.gatewayTxId) {
+      tx.gatewayTxId = check.gatewayTxId;
+    }
+    tx.gatewayProvider = check.provider;
+
+    if (check.outcome === 'confirmed') {
+      tx.status = 'Approved';
+      tx.gatewayStatus = 'PIN_CONFIRMED';
+      tx.note = `Confirmed by ${check.provider} after ${tx.method} PIN approval (${tx.phoneNumber || user.phone})`;
+      user.withdrawableWallet += tx.amount;
+      saveStore(store);
+      res.json({
+        ...buildDashboard(user),
+        gatewayConfirmed: true,
+        gatewayMessage: check.message,
+      });
+      return;
+    }
+
+    if (check.outcome === 'failed') {
+      tx.status = 'Failed';
+      tx.gatewayStatus = 'FAILED';
+      tx.note = `${tx.method} PIN confirmation failed or expired via ${check.provider}`;
+      saveStore(store);
+      res.json({
+        ...buildDashboard(user),
+        gatewayConfirmed: false,
+        gatewayMessage: check.message,
+      });
+      return;
+    }
+
+    saveStore(store);
+    res.json({
+      ...buildDashboard(user),
+      gatewayConfirmed: false,
+      gatewayMessage: check.message,
+    });
   });
 
-  // Withdraw: Active for accounts with a VIP product plan · Minimum 3,000 UGX, 15% Fee
-  app.post('/api/wallet/withdraw', requireAuth, (req: AuthedRequest, res: Response) => {
+  // Withdraw: Initiates payout via payment gateway; confirmed only after gateway settlement
+  app.post('/api/wallet/withdraw', requireAuth, async (req: AuthedRequest, res: Response) => {
     const user = req.currentUser!;
     if (user.withdrawRestricted) {
       res.status(403).json({
@@ -968,7 +1347,7 @@ async function startServer(): Promise<void> {
       });
       return;
     }
-    const { amount, method, destination } = req.body ?? {};
+    const { amount, method } = req.body ?? {};
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < GLOW_FUNDING_RULES.minWithdrawal) {
       res.status(400).json({
@@ -1002,20 +1381,26 @@ async function startServer(): Promise<void> {
       });
       return;
     }
-    const allowedMethods = ['MTN Mobile Money', 'Airtel Money', 'Bank Account'];
-    if (typeof method !== 'string' || !allowedMethods.includes(method)) {
-      res.status(400).json({ error: 'Select a valid withdrawal method.' });
+    if (!user.boundWithdrawAccount) {
+      res.status(400).json({
+        error: 'Please bond your withdrawal account on the Mine page before requesting a payout.',
+      });
       return;
     }
-    if (typeof destination !== 'string' || destination.trim().length < 5) {
-      res.status(400).json({ error: 'Enter a valid destination phone or account number.' });
+
+    const bondedMethod = user.boundWithdrawAccount.method;
+    const bondedDestination = `${user.boundWithdrawAccount.accountNumber} (${user.boundWithdrawAccount.accountName})`;
+    if (typeof method === 'string' && method !== bondedMethod) {
+      res.status(400).json({
+        error: 'Withdrawal channel must match your bonded account in Mine.',
+      });
       return;
     }
 
     const fee = Math.round(rounded * (GLOW_FUNDING_RULES.withdrawalFeePercent / 100));
     const netAmount = rounded - fee;
 
-    // Deduct unlocked Bonus/Check-in balance first (since it cannot buy VIP), then Main Withdrawable Wallet
+    // Hold unlocked Bonus/Check-in balance first, then Main Withdrawable Wallet until gateway confirms
     const bonusDeducted = bonusUnlocked ? Math.min(user.bonusWallet, rounded) : 0;
     const mainDeducted = rounded - bonusDeducted;
     user.bonusWallet -= bonusDeducted;
@@ -1028,23 +1413,247 @@ async function startServer(): Promise<void> {
           ? 'Bonus Wallet'
           : 'Withdrawable Wallet';
 
-    store.transactions[user.id] = store.transactions[user.id] || [];
-    store.transactions[user.id].unshift({
-      id: `tx_${crypto.randomBytes(5).toString('hex')}`,
+    const txId = `tx_${crypto.randomBytes(5).toString('hex')}`;
+    const tx: WalletTransaction = {
+      id: txId,
       type: 'Withdrawal',
       amount: -rounded,
       fee,
       netAmount,
       walletAffected: walletLabel,
-      method,
+      method: bondedMethod,
       reference: generateReference('WDR'),
-      status: 'Completed',
+      status: 'Processing',
       createdAt: new Date().toISOString(),
-      note: `Payout to ${destination.trim()} · 15% fee (${fee.toLocaleString('en-US')} UGX) · Net ${netAmount.toLocaleString('en-US')} UGX`,
+      note: `Payout to ${bondedDestination} · 15% fee (${fee.toLocaleString('en-US')} UGX) · Net ${netAmount.toLocaleString('en-US')} UGX · Awaiting gateway confirmation`,
+      gatewayStatus: 'PENDING_GATEWAY',
+      bonusDeducted,
+      mainDeducted,
+    };
+
+    const gw = await initiateGatewayWithdraw({
+      tx,
+      bondedAccount: user.boundWithdrawAccount,
     });
+    if (gw.configured && !gw.accepted) {
+      // Refund held wallets immediately if gateway rejects initiation
+      user.bonusWallet += bonusDeducted;
+      user.withdrawableWallet += mainDeducted;
+      res.status(400).json({ error: gw.message });
+      return;
+    }
+
+    tx.gatewayProvider = gw.provider;
+    if (gw.gatewayTxId) {
+      tx.gatewayTxId = gw.gatewayTxId;
+    }
+
+    store.transactions[user.id] = store.transactions[user.id] || [];
+    store.transactions[user.id].unshift(tx);
 
     saveStore(store);
-    res.json(buildDashboard(user));
+    res.json({ ...buildDashboard(user), pendingRequestId: txId, gatewayMessage: gw.message });
+  });
+
+  // Check payment gateway confirmation status for a Processing Withdrawal
+  app.post('/api/wallet/withdraw/:txId/check', requireAuth, async (req: AuthedRequest, res: Response) => {
+    const user = req.currentUser!;
+    const { txId } = req.params;
+    const list = store.transactions[user.id] || [];
+    const tx = list.find((item) => item.id === txId && item.type === 'Withdrawal');
+    if (!tx) {
+      res.status(404).json({ error: 'Withdrawal request not found.' });
+      return;
+    }
+
+    if (tx.status === 'Completed' || tx.status === 'Approved') {
+      res.json({
+        ...buildDashboard(user),
+        gatewayConfirmed: true,
+        gatewayMessage: 'Withdrawal already confirmed by payment gateway.',
+      });
+      return;
+    }
+
+    if (tx.status === 'Failed') {
+      res.json({
+        ...buildDashboard(user),
+        gatewayConfirmed: false,
+        gatewayMessage: 'Payment gateway reported this payout failed; funds were returned.',
+      });
+      return;
+    }
+
+    const check = await verifyGatewayWithdraw(tx);
+    tx.gatewayProvider = check.provider;
+    if (check.gatewayTxId) {
+      tx.gatewayTxId = check.gatewayTxId;
+    }
+
+    if (check.outcome === 'confirmed') {
+      tx.status = 'Completed';
+      tx.gatewayStatus = 'CONFIRMED';
+      tx.note = `${tx.note.replace(' · Awaiting gateway confirmation', '')} · Confirmed by ${check.provider}`;
+      saveStore(store);
+      res.json({
+        ...buildDashboard(user),
+        gatewayConfirmed: true,
+        gatewayMessage: check.message,
+      });
+      return;
+    }
+
+    if (check.outcome === 'failed') {
+      tx.status = 'Failed';
+      tx.gatewayStatus = 'FAILED';
+      user.bonusWallet += tx.bonusDeducted ?? 0;
+      user.withdrawableWallet += tx.mainDeducted ?? 0;
+      tx.note = `Payout failed via ${check.provider} · Funds returned to wallet`;
+      saveStore(store);
+      res.json({
+        ...buildDashboard(user),
+        gatewayConfirmed: false,
+        gatewayMessage: check.message,
+      });
+      return;
+    }
+
+    saveStore(store);
+    res.json({
+      ...buildDashboard(user),
+      gatewayConfirmed: false,
+      gatewayMessage: check.message,
+    });
+  });
+
+  // Signed Payment Gateway Webhook for asynchronous Deposit PIN & Withdrawal settlement confirmations
+  app.post('/api/payments/gateway/webhook', async (req: Request, res: Response) => {
+    const rawBody = (req as Request & { rawBody?: string }).rawBody || JSON.stringify(req.body ?? {});
+    const sigCheck = verifyGatewayWebhookRequest({
+      headers: req.headers,
+      rawBody,
+    });
+
+    if (!sigCheck.configured) {
+      res.status(503).json({ error: 'Payment gateway webhook secret is not configured.' });
+      return;
+    }
+    if (!sigCheck.valid) {
+      res.status(401).json({ error: 'Invalid payment gateway webhook signature.' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as {
+      event?: string;
+      status?: string;
+      reference?: string;
+      tx_ref?: string;
+      transactionId?: string | number;
+      data?: {
+        id?: string | number;
+        tx_ref?: string;
+        reference?: string;
+        status?: string;
+        amount?: number;
+        currency?: string;
+      };
+    };
+
+    const refCandidate = String(
+      body.data?.tx_ref ||
+        body.data?.reference ||
+        body.tx_ref ||
+        body.reference ||
+        ''
+    ).trim();
+    const gwIdCandidate = String(body.data?.id || body.transactionId || '').trim();
+
+    if (!refCandidate && !gwIdCandidate) {
+      res.status(400).json({ error: 'Missing transaction reference.' });
+      return;
+    }
+
+    let targetUser: StoredUser | undefined;
+    let targetTx: WalletTransaction | undefined;
+    for (const u of store.users) {
+      const list = store.transactions[u.id] || [];
+      const found = list.find(
+        (t) =>
+          (refCandidate && t.reference === refCandidate) ||
+          (gwIdCandidate && t.gatewayTxId === gwIdCandidate)
+      );
+      if (found) {
+        targetUser = u;
+        targetTx = found;
+        break;
+      }
+    }
+
+    if (!targetUser || !targetTx) {
+      res.status(404).json({ error: 'Referenced transaction not found.' });
+      return;
+    }
+
+    if (expireStaleDepositsForUser(targetUser.id)) {
+      saveStore(store);
+    }
+
+    const rawStatus = String(body.data?.status || body.status || '').toLowerCase();
+    const isSuccessHint =
+      rawStatus === 'successful' || rawStatus === 'completed' || rawStatus === 'approved';
+    const isFailHint =
+      rawStatus === 'failed' || rawStatus === 'cancelled' || rawStatus === 'reversed';
+
+    if (targetTx.type === 'Deposit' && targetTx.status === 'Pending') {
+      if (gwIdCandidate && !targetTx.gatewayTxId) {
+        targetTx.gatewayTxId = gwIdCandidate;
+      }
+      const verified = await verifyGatewayDeposit(targetTx);
+      const confirmed = verified.configured
+        ? verified.outcome === 'confirmed'
+        : isSuccessHint &&
+          (!body.data?.currency || body.data.currency === 'UGX') &&
+          (body.data?.amount === undefined || Number(body.data.amount) >= targetTx.amount);
+      const failed = verified.configured ? verified.outcome === 'failed' : isFailHint;
+
+      if (confirmed) {
+        targetTx.status = 'Approved';
+        targetTx.gatewayStatus = 'PIN_CONFIRMED';
+        targetTx.gatewayProvider = verified.configured ? verified.provider : 'Gateway Webhook';
+        targetTx.note = `Confirmed by ${targetTx.gatewayProvider} after ${targetTx.method} PIN approval (${targetTx.phoneNumber || targetUser.phone})`;
+        targetUser.withdrawableWallet += targetTx.amount;
+        saveStore(store);
+      } else if (failed) {
+        targetTx.status = 'Failed';
+        targetTx.gatewayStatus = 'FAILED';
+        targetTx.note = `${targetTx.method} PIN confirmation failed or cancelled`;
+        saveStore(store);
+      }
+    } else if (targetTx.type === 'Withdrawal' && targetTx.status === 'Processing') {
+      if (gwIdCandidate && !targetTx.gatewayTxId) {
+        targetTx.gatewayTxId = gwIdCandidate;
+      }
+      const verified = await verifyGatewayWithdraw(targetTx);
+      const confirmed = verified.configured ? verified.outcome === 'confirmed' : isSuccessHint;
+      const failed = verified.configured ? verified.outcome === 'failed' : isFailHint;
+
+      if (confirmed) {
+        targetTx.status = 'Completed';
+        targetTx.gatewayStatus = 'CONFIRMED';
+        targetTx.gatewayProvider = verified.configured ? verified.provider : 'Gateway Webhook';
+        targetTx.note = `${targetTx.note.replace(' · Awaiting gateway confirmation', '')} · Confirmed by ${targetTx.gatewayProvider}`;
+        saveStore(store);
+      } else if (failed) {
+        targetTx.status = 'Failed';
+        targetTx.gatewayStatus = 'FAILED';
+        targetUser.bonusWallet += targetTx.bonusDeducted ?? 0;
+        targetUser.withdrawableWallet += targetTx.mainDeducted ?? 0;
+        targetTx.note = `Payout failed via payment gateway · Funds returned to wallet`;
+        saveStore(store);
+      }
+    }
+
+    res.json({ ok: true });
   });
 
   // Activate Glow Uganda Product Plan (60-Day Cycle) + 20-2-1 Referral Commissions
@@ -1100,19 +1709,28 @@ async function startServer(): Promise<void> {
       note: `Activated ${plan.productName} (${plan.cycleDays} Days) using deposited/earned wallet`,
     });
 
+    const seenRefIds = new Set<string>();
     const distributeCommission = (
       referrerCode: string | null,
       percent: number,
       tier: 1 | 2 | 3
-    ): StoredUser | undefined => {
-      if (!referrerCode) return undefined;
-      const refUser = store.users.find((u) => u.referralCode === referrerCode);
-      if (!refUser) return undefined;
+    ): ReferrerNode | null => {
+      if (!referrerCode) return null;
+      const node = findReferrerNode(referrerCode);
+      if (!node || seenRefIds.has(node.id)) return null;
+      seenRefIds.add(node.id);
+
       const commission = Math.round(plan.investAmount * (percent / 100));
       if (commission > 0) {
-        refUser.withdrawableWallet += commission;
-        store.transactions[refUser.id] = store.transactions[refUser.id] || [];
-        store.transactions[refUser.id].unshift({
+        if (node.kind === 'admin') {
+          const adminAcc = ensureAdminAccount(store);
+          adminAcc.withdrawableWallet += commission;
+        } else {
+          node.user.withdrawableWallet += commission;
+        }
+
+        store.transactions[node.id] = store.transactions[node.id] || [];
+        store.transactions[node.id].unshift({
           id: `tx_${crypto.randomBytes(5).toString('hex')}`,
           type: 'Referral Bonus',
           amount: commission,
@@ -1124,7 +1742,7 @@ async function startServer(): Promise<void> {
           note: `${percent}% referral commission from ${user.fullName} (${plan.productName})`,
         });
 
-        const memberRecord = (store.team[refUser.id] || []).find(
+        const memberRecord = (store.team[node.id] || []).find(
           (m) => m.fullName === user.fullName && m.tier === tier
         );
         if (memberRecord) {
@@ -1132,15 +1750,58 @@ async function startServer(): Promise<void> {
           memberRecord.commissionEarned += commission;
         }
       }
-      return refUser;
+      return node;
     };
 
     const l1 = distributeCommission(user.referredBy, 20, 1);
-    const l2 = l1 ? distributeCommission(l1.referredBy, 2, 2) : undefined;
+    const l2 = l1 ? distributeCommission(l1.referredBy, 2, 2) : null;
     if (l2) distributeCommission(l2.referredBy, 1, 3);
 
     saveStore(store);
     res.status(201).json(buildDashboard(user));
+  });
+
+  // Claim Team Bonus Milestone Prize (Investor)
+  app.post('/api/team/milestones/:milestoneId/claim', requireAuth, (req: AuthedRequest, res: Response) => {
+    const user = req.currentUser!;
+    const milestone = TEAM_BONUS_MILESTONES.find((m) => m.id === req.params.milestoneId);
+    if (!milestone) {
+      res.status(404).json({ error: 'Selected Team Bonus milestone does not exist.' });
+      return;
+    }
+
+    user.claimedMilestones = Array.isArray(user.claimedMilestones) ? user.claimedMilestones : [];
+    if (user.claimedMilestones.includes(milestone.id)) {
+      res.status(409).json({ error: `${milestone.title} prize has already been claimed.` });
+      return;
+    }
+
+    const { teamInvestment } = computeTeamInvestmentForCode(user.referralCode, user.id);
+    if (teamInvestment < milestone.targetAmount) {
+      res.status(400).json({
+        error: `${milestone.title} is locked. Team investment must reach ${milestone.targetAmount.toLocaleString('en-US')} UGX.`,
+      });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    user.claimedMilestones.push(milestone.id);
+    user.withdrawableWallet += milestone.rewardAmount;
+    store.transactions[user.id] = store.transactions[user.id] || [];
+    store.transactions[user.id].unshift({
+      id: `tx_${crypto.randomBytes(5).toString('hex')}`,
+      type: 'Team Bonus',
+      amount: milestone.rewardAmount,
+      walletAffected: 'Withdrawable Wallet',
+      method: `${milestone.title} Reward`,
+      reference: generateReference('TMB'),
+      status: 'Completed',
+      createdAt: nowIso,
+      note: `${milestone.title} Team Bonus claimed (Target ${milestone.targetAmount.toLocaleString('en-US')} UGX reached)`,
+    });
+
+    saveStore(store);
+    res.json(buildDashboard(user));
   });
 
   // Manual income claiming is disabled; daily income reflects automatically every 24h
@@ -1203,6 +1864,51 @@ async function startServer(): Promise<void> {
   app.get('/api/admin/overview', requireAdmin, (_req: Request, res: Response) => {
     res.json(buildAdminOverview());
   });
+
+  app.post(
+    '/api/admin/referrals/milestones/:milestoneId/claim',
+    requireAdmin,
+    (req: Request, res: Response) => {
+      const milestone = TEAM_BONUS_MILESTONES.find((m) => m.id === req.params.milestoneId);
+      if (!milestone) {
+        res.status(404).json({ error: 'Selected Team Bonus milestone does not exist.' });
+        return;
+      }
+
+      const adminAcc = ensureAdminAccount(store);
+      if (adminAcc.claimedMilestones.includes(milestone.id)) {
+        res.status(409).json({ error: `${milestone.title} prize has already been claimed.` });
+        return;
+      }
+
+      const { teamInvestment } = computeTeamInvestmentForCode(adminAcc.referralCode, ADMIN_ACCOUNT_ID);
+      if (teamInvestment < milestone.targetAmount) {
+        res.status(400).json({
+          error: `${milestone.title} is locked. Team investment must reach ${milestone.targetAmount.toLocaleString('en-US')} UGX.`,
+        });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      adminAcc.claimedMilestones.push(milestone.id);
+      adminAcc.withdrawableWallet += milestone.rewardAmount;
+      store.transactions[ADMIN_ACCOUNT_ID] = store.transactions[ADMIN_ACCOUNT_ID] || [];
+      store.transactions[ADMIN_ACCOUNT_ID].unshift({
+        id: `tx_${crypto.randomBytes(5).toString('hex')}`,
+        type: 'Team Bonus',
+        amount: milestone.rewardAmount,
+        walletAffected: 'Withdrawable Wallet',
+        method: `${milestone.title} Reward`,
+        reference: generateReference('TMB'),
+        status: 'Completed',
+        createdAt: nowIso,
+        note: `${milestone.title} Admin Team Bonus claimed (Target ${milestone.targetAmount.toLocaleString('en-US')} UGX reached)`,
+      });
+
+      saveStore(store);
+      res.json(buildAdminOverview());
+    }
+  );
 
   app.post('/api/admin/investors/:userId/grant', requireAdmin, (req: Request, res: Response) => {
     const investor = store.users.find((u) => u.id === req.params.userId);
@@ -1694,6 +2400,31 @@ async function startServer(): Promise<void> {
     res.json({ threads: buildAdminChatThreads() });
   });
 
+  return {
+    app,
+    syncBackgroundTasks,
+    sendWs,
+    getInvestorChatState,
+    buildAdminChatThreads,
+    appendAndBroadcastChatMessage,
+  };
+}
+
+async function startServer(): Promise<void> {
+  const investorSockets = new Map<string, Set<WebSocket>>();
+  const adminSockets = new Set<WebSocket>();
+  const {
+    app,
+    syncBackgroundTasks,
+    sendWs,
+    getInvestorChatState,
+    buildAdminChatThreads,
+    appendAndBroadcastChatMessage,
+  } = createApiApp({ investorSockets, adminSockets });
+
+  // Background 24h automatic income & 5-minute deposit expiry sweep every 30 seconds
+  setInterval(syncBackgroundTasks, 30_000);
+
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
@@ -1884,4 +2615,6 @@ async function startServer(): Promise<void> {
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}

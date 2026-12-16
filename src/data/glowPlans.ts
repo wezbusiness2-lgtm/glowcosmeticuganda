@@ -1,6 +1,7 @@
 import type { GlowProductPlan } from '../types/glow';
 
 export const GLOW_UGANDA_POSTER = '/assets/aistudio/image_9cee8951__1__00fb2cbb.jpg';
+export const GLOW_WELCOME_POSTER = '/assets/aistudio/image_a11618fe__1__883e8e35.jpg';
 
 export const COUNTRY_CODES = [
   { label: 'Uganda +256', code: '+256', country: 'Uganda' },
@@ -195,6 +196,22 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
     dailyIncome: 400000,
     totalIncome: 24000000,
   },
+];
+
+export interface TeamBonusMilestone {
+  id: string;
+  title: string;
+  targetAmount: number;
+  rewardAmount: number;
+}
+
+export const TEAM_BONUS_MILESTONES: TeamBonusMilestone[] = [
+  { id: 'milestone-1', title: 'Milestone 1', targetAmount: 300000, rewardAmount: 10000 },
+  { id: 'milestone-2', title: 'Milestone 2', targetAmount: 1000000, rewardAmount: 35000 },
+  { id: 'milestone-3', title: 'Milestone 3', targetAmount: 3000000, rewardAmount: 120000 },
+  { id: 'milestone-4', title: 'Milestone 4', targetAmount: 5000000, rewardAmount: 250000 },
+  { id: 'milestone-5', title: 'Milestone 5', targetAmount: 10000000, rewardAmount: 600000 },
+  { id: 'milestone-6', title: 'Milestone 6', targetAmount: 20000000, rewardAmount: 1500000 },
 ];
 
 export function formatUGX(amount: number): string {

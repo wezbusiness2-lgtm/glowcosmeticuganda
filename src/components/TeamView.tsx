@@ -1,15 +1,27 @@
 import React, { useState } from 'react';
-import { Award, Check, Copy, Users } from 'lucide-react';
-import { GLOW_FUNDING_RULES, formatUGX } from '../data/glowPlans';
-import type { GlowUserProfile, TeamMember } from '../types/glow';
+import { Award, Check, CheckCircle2, Copy, Lock, Trophy, Users } from 'lucide-react';
+import { GLOW_FUNDING_RULES, TEAM_BONUS_MILESTONES, formatUGX } from '../data/glowPlans';
+import { glowApi } from '../lib/api';
+import type { GlowUserProfile, TeamMember, UserDashboardState } from '../types/glow';
 
 interface TeamViewProps {
   user: GlowUserProfile;
   team: TeamMember[];
+  teamInvestment?: number;
+  claimedMilestones?: string[];
+  onDashboardUpdated?: (state: UserDashboardState, message: string) => void;
 }
 
-export const TeamView: React.FC<TeamViewProps> = ({ user, team }) => {
+export const TeamView: React.FC<TeamViewProps> = ({
+  user,
+  team,
+  teamInvestment = 0,
+  claimedMilestones = user.claimedMilestones || [],
+  onDashboardUpdated,
+}) => {
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
+  const [claimingMilestoneId, setClaimingMilestoneId] = useState<string | null>(null);
+  const [milestoneError, setMilestoneError] = useState<string | null>(null);
 
   const totalCommission = team.reduce((sum, m) => sum + m.commissionEarned, 0);
   const inviteLink =
@@ -24,6 +36,22 @@ export const TeamView: React.FC<TeamViewProps> = ({ user, team }) => {
       setTimeout(() => setCopiedType(null), 2200);
     } catch {
       // Ignore clipboard restriction
+    }
+  };
+
+  const handleClaimMilestone = async (milestoneId: string, title: string, rewardAmount: number) => {
+    setMilestoneError(null);
+    setClaimingMilestoneId(milestoneId);
+    try {
+      const nextState = await glowApi.claimTeamMilestone(milestoneId);
+      onDashboardUpdated?.(
+        nextState,
+        `${title} reward (${formatUGX(rewardAmount)}) added to your Withdrawable Wallet.`
+      );
+    } catch (err) {
+      setMilestoneError(err instanceof Error ? err.message : 'Unable to claim milestone reward.');
+    } finally {
+      setClaimingMilestoneId(null);
     }
   };
 
@@ -57,7 +85,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ user, team }) => {
           </h1>
           <p className="text-xs sm:text-sm text-[#FEE2E2] leading-relaxed">
             Invite friends, grow your team and follow your referral rewards across 20%, 2%, and 1%
-            when your team deposits and buys VIP products.
+            plus Team Milestone Bonuses when your team deposits and buys VIP products.
           </p>
         </div>
       </section>
@@ -151,7 +179,135 @@ export const TeamView: React.FC<TeamViewProps> = ({ user, team }) => {
         </div>
       </section>
 
-      {/* 4. Referral Levels Card */}
+      {/* 4. Team Bonuses / Team Rewards (6 Milestones) */}
+      <section
+        aria-label="Team Rewards"
+        className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-5 shadow-xs"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-display text-xl sm:text-2xl text-[#1A1111]">Team Rewards</h2>
+            <p className="text-[11px] sm:text-xs tracking-[0.18em] text-[#991B1B] uppercase mt-1">
+              EARN MILESTONE PRIZES
+            </p>
+          </div>
+          <span className="w-11 h-11 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center shrink-0">
+            <Trophy className="w-5 h-5 text-[#991B1B]" />
+          </span>
+        </div>
+
+        {/* Summary Card: TEAM INVESTMENT | TEAM SIZE */}
+        <div className="rounded-2xl glow-rose-surface border border-[#F2DADA] grid grid-cols-2 divide-x divide-[#F2DADA] overflow-hidden">
+          <div className="p-4 sm:p-5 text-center">
+            <p className="text-[11px] tracking-[0.12em] text-[#6E5656] uppercase">
+              TEAM INVESTMENT
+            </p>
+            <p className="mt-1.5 font-display text-xl sm:text-2xl text-[#991B1B] tabular-nums">
+              UGX {Math.round(teamInvestment).toLocaleString('en-US')}
+            </p>
+          </div>
+          <div className="p-4 sm:p-5 text-center">
+            <p className="text-[11px] tracking-[0.12em] text-[#6E5656] uppercase">TEAM SIZE</p>
+            <p className="mt-1.5 font-display text-xl sm:text-2xl text-[#1A1111] tabular-nums">
+              {team.length}{' '}
+              <span className="text-sm font-sans text-[#6E5656]">
+                {team.length === 1 ? 'User' : 'Users'}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        {milestoneError && (
+          <div className="rounded-2xl bg-[#FEF2F2] border border-[#FCA5A5] px-4 py-3 text-xs sm:text-sm text-[#B91C1C]">
+            {milestoneError}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {TEAM_BONUS_MILESTONES.map((milestone) => {
+            const isClaimed = claimedMilestones.includes(milestone.id);
+            const rawPercent =
+              milestone.targetAmount > 0 ? (teamInvestment / milestone.targetAmount) * 100 : 0;
+            const progressPercent = Math.min(100, Math.floor(rawPercent));
+            const isUnlocked = teamInvestment >= milestone.targetAmount;
+            const isClaiming = claimingMilestoneId === milestone.id;
+
+            return (
+              <div
+                key={milestone.id}
+                className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 sm:p-5 space-y-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-base sm:text-lg text-[#1A1111]">
+                      {milestone.title}
+                    </h3>
+                    <p className="text-xs text-[#6E5656] tabular-nums mt-0.5">
+                      Target: UGX {milestone.targetAmount.toLocaleString('en-US')}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-[10px] tracking-[0.14em] text-[#6E5656] uppercase">
+                      REWARD
+                    </p>
+                    <p className="font-display text-base sm:text-lg text-[#991B1B] tabular-nums mt-0.5">
+                      UGX {milestone.rewardAmount.toLocaleString('en-US')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs text-[#6E5656] tabular-nums">
+                    <span>{progressPercent}% Complete</span>
+                    <span>
+                      {Math.round(Math.min(teamInvestment, milestone.targetAmount)).toLocaleString(
+                        'en-US'
+                      )}{' '}
+                      / {milestone.targetAmount.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-[#F2DADA] overflow-hidden">
+                    <div
+                      className="h-full rounded-full glow-primary-gradient transition-all duration-300"
+                      style={{ width: `${progressPercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                {isClaimed ? (
+                  <div className="w-full min-h-[42px] rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] text-xs sm:text-sm inline-flex items-center justify-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Reward Claimed</span>
+                  </div>
+                ) : isUnlocked ? (
+                  <button
+                    type="button"
+                    disabled={isClaiming}
+                    onClick={() =>
+                      handleClaimMilestone(milestone.id, milestone.title, milestone.rewardAmount)
+                    }
+                    className="w-full min-h-[42px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <Trophy className="w-4 h-4" />
+                    <span>{isClaiming ? 'Claiming...' : 'Claim Reward'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full min-h-[42px] rounded-xl bg-[#F5E5E5] border border-[#E5CECE] text-[#6E5656] text-xs tracking-[0.14em] uppercase inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>LOCKED</span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 5. Referral Levels Card */}
       <section
         aria-label="Referral levels"
         className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs"
@@ -196,7 +352,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ user, team }) => {
         </div>
       </section>
 
-      {/* 5. Team Roster */}
+      {/* 6. Team Roster */}
       <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 shadow-xs">
         <h2 className="font-display text-lg sm:text-xl text-[#1A1111] mb-4">Team Roster</h2>
         {team.length === 0 ? (

@@ -11,7 +11,7 @@ export const GlowProductVisual: React.FC<GlowProductVisualProps> = ({ plan }) =>
 
   if (plan.image && !imgError) {
     return (
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FDF2F2]">
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#FDF2F2]">
         <img
           src={plan.image}
           alt={plan.productName}
@@ -24,11 +24,11 @@ export const GlowProductVisual: React.FC<GlowProductVisualProps> = ({ plan }) =>
   }
 
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-[#FFF5F5] via-[#FDF2F2] to-[#FCE7E7] flex flex-col items-center justify-center p-6">
-      <div className="w-16 h-16 rounded-2xl bg-white border border-[#F2DADA] flex items-center justify-center mb-3 shadow-xs">
-        <Sparkles className="w-7 h-7 text-[#991B1B]" />
+    <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-[#FFF5F5] via-[#FDF2F2] to-[#FCE7E7] flex flex-col items-center justify-center p-4">
+      <div className="w-11 h-11 rounded-xl bg-white border border-[#F2DADA] flex items-center justify-center mb-2 shadow-xs">
+        <Sparkles className="w-5 h-5 text-[#991B1B]" />
       </div>
-      <div className="flex items-center gap-1.5 text-xs text-[#7F1D1D] tracking-wide">
+      <div className="flex items-center gap-1.5 text-[11px] text-[#7F1D1D] tracking-wide">
         <span>GLOW UGANDA · {plan.productCategory}</span>
       </div>
     </div>

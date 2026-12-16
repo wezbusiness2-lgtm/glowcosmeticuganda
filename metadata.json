@@ -1,6 +1,6 @@
 {
   "name": "Glow",
-  "description": "Glow VIP investment platform with UGX dual-wallet management, daily check-in rewards, VIP 1-12 plans, and a 25-2-1 referral system.",
+  "description": "GLOW UGANDA beauty and skincare platform with UGX dual-wallet management, daily check-in rewards, 60-day product plans, and a 20-2-1 referral system.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

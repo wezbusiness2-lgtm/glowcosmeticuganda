@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, CheckCircle2, ShieldAlert, Smartphone, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, CheckCircle2, Clock, ShieldAlert, Smartphone, X } from 'lucide-react';
 import { GLOW_FUNDING_RULES, formatUGX } from '../data/glowPlans';
 import { glowApi } from '../lib/api';
 import type {
@@ -60,13 +60,37 @@ function toLocalPhone(raw: string): string {
   return `0${digits}`;
 }
 
+const DEPOSIT_EXPIRY_MS = 5 * 60 * 1000;
+
+function getDepositRemainingSeconds(tx: WalletTransaction, nowMs: number): number {
+  const expiresMs = tx.expiresAt
+    ? new Date(tx.expiresAt).getTime()
+    : new Date(tx.createdAt).getTime() + DEPOSIT_EXPIRY_MS;
+  if (!Number.isFinite(expiresMs)) return 0;
+  return Math.max(0, Math.ceil((expiresMs - nowMs) / 1000));
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export const DepositModal: React.FC<{
   user: GlowUserProfile;
   initialPendingTx?: WalletTransaction | null;
   onClose: () => void;
   onRequestCreated: (state: UserDashboardState) => void;
   onConfirmed: (state: UserDashboardState) => void;
-}> = ({ user, initialPendingTx = null, onClose, onRequestCreated, onConfirmed }) => {
+  onStatusSync?: (state: UserDashboardState) => void;
+}> = ({
+  user,
+  initialPendingTx = null,
+  onClose,
+  onRequestCreated,
+  onConfirmed,
+  onStatusSync,
+}) => {
   const initialLocalPhone = toLocalPhone(user.phone);
   const [amount, setAmount] = useState('20000');
   const [method, setMethod] = useState<'MTN MoMo' | 'Airtel Money'>(
@@ -76,8 +100,47 @@ export const DepositModal: React.FC<{
   const [fullName, setFullName] = useState(user.fullName);
   const [collectionEmail, setCollectionEmail] = useState(user.email || '');
   const [pendingTx, setPendingTx] = useState<WalletTransaction | null>(initialPendingTx);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const syncedExpiredRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!pendingTx || pendingTx.status !== 'Pending') return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [pendingTx?.id, pendingTx?.status]);
+
+  useEffect(() => {
+    if (!pendingTx || pendingTx.status !== 'Pending') return;
+    const secs = getDepositRemainingSeconds(pendingTx, nowMs);
+    if (secs > 0 || syncedExpiredRef.current === pendingTx.id) return;
+    syncedExpiredRef.current = pendingTx.id;
+    glowApi
+      .checkDeposit(pendingTx.id)
+      .then((nextState) => {
+        onStatusSync?.(nextState);
+        const updatedTx = nextState.transactions.find((t) => t.id === pendingTx.id) || null;
+        if (updatedTx) {
+          setPendingTx(updatedTx);
+        }
+        if (nextState.gatewayConfirmed) {
+          onConfirmed(nextState);
+          onClose();
+        } else {
+          setError(
+            nextState.gatewayMessage ||
+              'This deposit request expired after 5 minutes without approval.'
+          );
+        }
+      })
+      .catch(() => {
+        // UI still shows Expired immediately from timestamp
+      });
+  }, [pendingTx, nowMs, onConfirmed, onClose, onStatusSync]);
 
   const presets = [15000, 20000, 50000, 100000, 200000, 500000];
 
@@ -108,6 +171,7 @@ export const DepositModal: React.FC<{
         null;
       if (created) {
         setPendingTx(created);
+        setNowMs(Date.now());
       } else {
         onClose();
       }
@@ -124,8 +188,18 @@ export const DepositModal: React.FC<{
     setLoading(true);
     try {
       const nextState = await glowApi.checkDeposit(pendingTx.id);
-      onConfirmed(nextState);
-      onClose();
+      if (nextState.gatewayConfirmed) {
+        onConfirmed(nextState);
+        onClose();
+        return;
+      }
+      onStatusSync?.(nextState);
+      const updatedTx = nextState.transactions.find((t) => t.id === pendingTx.id) || pendingTx;
+      setPendingTx(updatedTx);
+      setError(
+        nextState.gatewayMessage ||
+          'Waiting for customer PIN confirmation on phone...'
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not verify payment status.');
     } finally {
@@ -135,27 +209,75 @@ export const DepositModal: React.FC<{
 
   if (pendingTx) {
     const networkShort = pendingTx.method.includes('Airtel') ? 'Airtel Money' : 'MTN';
+    const remainingSeconds =
+      pendingTx.status === 'Pending' ? getDepositRemainingSeconds(pendingTx, nowMs) : 0;
+    const isExpired =
+      pendingTx.status === 'Expired' ||
+      (pendingTx.status === 'Pending' && remainingSeconds <= 0);
+    const isFailed = pendingTx.status === 'Failed';
+    const isApproved = pendingTx.status === 'Approved' || pendingTx.status === 'Completed';
+    const isTerminalBad = isFailed || isExpired;
+
     return (
-      <ModalContainer title="Approve on your phone" onClose={onClose}>
+      <ModalContainer
+        title={
+          isExpired
+            ? 'Deposit expired'
+            : isFailed
+              ? 'Deposit not confirmed'
+              : 'Approve on your phone'
+        }
+        onClose={onClose}
+      >
         <div className="space-y-5 text-center py-2">
           <div className="w-12 h-12 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center mx-auto">
-            <Smartphone className="w-6 h-6 text-[#991B1B]" />
+            {isExpired ? (
+              <Clock className="w-6 h-6 text-[#DC2626]" />
+            ) : (
+              <Smartphone className="w-6 h-6 text-[#991B1B]" />
+            )}
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-display text-xl text-[#1A1111]">Approve on your phone</h4>
+            <h4 className="font-display text-xl text-[#1A1111]">
+              {isExpired
+                ? 'Deposit request expired'
+                : isFailed
+                  ? 'PIN confirmation failed'
+                  : 'Approve on your phone'}
+            </h4>
             <p className="text-sm text-[#5A4747] leading-relaxed max-w-sm mx-auto">
-              A <span className="text-[#1A1111]">{networkShort}</span> prompt for{' '}
-              <span className="text-[#991B1B] tabular-nums">
-                {formatUGX(pendingTx.amount)}
-              </span>{' '}
-              was sent to{' '}
-              <span className="text-[#1A1111] tabular-nums">
-                {pendingTx.phoneNumber || phoneNumber}
-              </span>
-              . Enter your PIN on your phone. Your wallet is credited only after confirmed payment.
+              {isExpired ? (
+                <>
+                  This deposit request for{' '}
+                  <span className="text-[#991B1B] tabular-nums">
+                    {formatUGX(pendingTx.amount)}
+                  </span>{' '}
+                  was not approved within 5 minutes and has expired. Please start a new deposit.
+                </>
+              ) : (
+                <>
+                  A <span className="text-[#1A1111]">{networkShort}</span> prompt for{' '}
+                  <span className="text-[#991B1B] tabular-nums">
+                    {formatUGX(pendingTx.amount)}
+                  </span>{' '}
+                  was sent to{' '}
+                  <span className="text-[#1A1111] tabular-nums">
+                    {pendingTx.phoneNumber || phoneNumber}
+                  </span>
+                  . Enter your PIN within 5 minutes. Your wallet is credited only after payment
+                  gateway PIN confirmation.
+                </>
+              )}
             </p>
           </div>
+
+          {!isTerminalBad && !isApproved && (
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-xs text-[#991B1B] tabular-nums">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>Expires in {formatCountdown(remainingSeconds)}</span>
+            </div>
+          )}
 
           {error && (
             <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C] text-left">
@@ -173,19 +295,47 @@ export const DepositModal: React.FC<{
               <span className="text-[#1A1111]">{pendingTx.method}</span>
             </div>
             <div className="flex justify-between">
+              <span className="text-[#6E5656]">Gateway</span>
+              <span className="text-[#1A1111]">{pendingTx.gatewayProvider || 'Payment Gateway'}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Approval Window</span>
+              <span className="text-[#1A1111] tabular-nums">
+                {isExpired ? 'Expired (5 min limit)' : `${formatCountdown(remainingSeconds)} left`}
+              </span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-[#6E5656]">Status</span>
-              <span className="text-[#B45309]">Pending</span>
+              <span
+                className={
+                  isTerminalBad
+                    ? 'text-[#DC2626]'
+                    : isApproved
+                      ? 'text-[#15803D]'
+                      : 'text-[#B45309]'
+                }
+              >
+                {isExpired
+                  ? 'Expired'
+                  : isFailed
+                    ? 'Failed'
+                    : isApproved
+                      ? 'Approved'
+                      : 'Pending PIN'}
+              </span>
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleCheckPayment}
-            className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
-          >
-            {loading ? 'Checking payment...' : 'Check now'}
-          </button>
+          {!isTerminalBad && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleCheckPayment}
+              className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
+            >
+              {loading ? 'Verifying with gateway...' : 'Check gateway confirmation'}
+            </button>
+          )}
 
           <button
             type="button"
@@ -193,7 +343,11 @@ export const DepositModal: React.FC<{
               setError(null);
               setPendingTx(null);
             }}
-            className="text-xs text-[#6E5656] hover:text-[#991B1B] transition-colors py-1 cursor-pointer"
+            className={`w-full min-h-[44px] rounded-xl text-xs transition-colors cursor-pointer ${
+              isTerminalBad
+                ? 'glow-primary-gradient text-white hover:brightness-110'
+                : 'text-[#6E5656] hover:text-[#991B1B] py-1'
+            }`}
           >
             Start another deposit request
           </button>
@@ -318,6 +472,10 @@ export const DepositModal: React.FC<{
           </p>
         </div>
 
+        <p className="text-xs text-[#6E5656] text-center">
+          Payment prompt stays active for 5 minutes and expires automatically if not approved.
+        </p>
+
         <button
           type="submit"
           disabled={loading}
@@ -333,14 +491,27 @@ export const DepositModal: React.FC<{
 
 export const WithdrawModal: React.FC<{
   user: GlowUserProfile;
+  initialPendingTx?: WalletTransaction | null;
   onClose: () => void;
   onGoToDeposit?: () => void;
   onGoToPlans?: () => void;
+  onGoToMine?: () => void;
+  onRequestCreated?: (state: UserDashboardState) => void;
   onSuccess: (state: UserDashboardState) => void;
-}> = ({ user, onClose, onGoToDeposit, onGoToPlans, onSuccess }) => {
+}> = ({
+  user,
+  initialPendingTx = null,
+  onClose,
+  onGoToDeposit,
+  onGoToPlans,
+  onGoToMine,
+  onRequestCreated,
+  onSuccess,
+}) => {
+  const bonded = user.boundWithdrawAccount ?? null;
   const [amount, setAmount] = useState('5000');
-  const [method, setMethod] = useState('MTN Mobile Money');
-  const [destination, setDestination] = useState(`${user.countryCode} ${user.phone}`);
+  const [pendingTx, setPendingTx] = useState<WalletTransaction | null>(initialPendingTx);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -350,22 +521,175 @@ export const WithdrawModal: React.FC<{
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!bonded) {
+      setError('Please bond a withdrawal account on the Mine page before withdrawing.');
+      return;
+    }
     setError(null);
+    setStatusMessage(null);
     setLoading(true);
     try {
       const nextState = await glowApi.withdraw({
         amount: numericAmount,
-        method,
-        destination,
+        method: bonded.method,
+        destination: bonded.accountNumber,
       });
-      onSuccess(nextState);
-      onClose();
+      const created =
+        nextState.transactions.find((t) => t.id === nextState.pendingRequestId) ||
+        nextState.transactions.find((t) => t.type === 'Withdrawal' && t.status === 'Processing') ||
+        null;
+      if (created && created.status !== 'Completed') {
+        onRequestCreated?.(nextState);
+        setPendingTx(created);
+        setStatusMessage(
+          nextState.gatewayMessage ||
+            'Withdrawal submitted and awaiting payment gateway confirmation.'
+        );
+      } else {
+        onSuccess(nextState);
+        onClose();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Withdrawal failed.');
     } finally {
       setLoading(false);
     }
   };
+
+  const handleCheckWithdraw = async () => {
+    if (!pendingTx) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const nextState = await glowApi.checkWithdraw(pendingTx.id);
+      if (nextState.gatewayConfirmed) {
+        onSuccess(nextState);
+        onClose();
+        return;
+      }
+      const updatedTx = nextState.transactions.find((t) => t.id === pendingTx.id) || pendingTx;
+      setPendingTx(updatedTx);
+      if (updatedTx.status === 'Failed') {
+        onRequestCreated?.(nextState);
+        setError(
+          nextState.gatewayMessage ||
+            'Payment gateway reported this payout failed. Held funds were returned to your wallet.'
+        );
+      } else {
+        setStatusMessage(
+          nextState.gatewayMessage ||
+            'Withdrawal is still processing with the payment gateway.'
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not verify withdrawal status.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (pendingTx) {
+    const isFailed = pendingTx.status === 'Failed';
+    const isCompleted = pendingTx.status === 'Completed' || pendingTx.status === 'Approved';
+    const gross = Math.abs(pendingTx.amount);
+    const payoutNet = pendingTx.netAmount ?? gross;
+    return (
+      <ModalContainer
+        title={isFailed ? 'Withdrawal Failed' : 'Awaiting Gateway Confirmation'}
+        onClose={onClose}
+      >
+        <div className="space-y-5 text-center py-2">
+          <div className="w-12 h-12 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center mx-auto">
+            <ArrowUpRight className="w-6 h-6 text-[#991B1B]" />
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="font-display text-xl text-[#1A1111]">
+              {isFailed ? 'Gateway Payout Failed' : 'Payout Sent to Payment Gateway'}
+            </h4>
+            <p className="text-sm text-[#5A4747] leading-relaxed max-w-sm mx-auto">
+              Your net payout of{' '}
+              <span className="text-[#15803D] tabular-nums">{formatUGX(payoutNet)}</span>{' '}
+              to <span className="text-[#1A1111]">{pendingTx.method}</span> is finalized only
+              after confirmation by the payment gateway.
+            </p>
+          </div>
+
+          {error ? (
+            <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C] text-left">
+              {error}
+            </div>
+          ) : statusMessage ? (
+            <div className="rounded-xl border border-[#F2DADA] bg-[#FFF8F8] px-4 py-3 text-xs text-[#991B1B] text-left">
+              {statusMessage}
+            </div>
+          ) : null}
+
+          <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2 text-xs text-left">
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Reference</span>
+              <span className="text-[#1A1111] tabular-nums">{pendingTx.reference}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Channel</span>
+              <span className="text-[#1A1111]">{pendingTx.method}</span>
+            </div>
+            {bonded && (
+              <div className="flex justify-between">
+                <span className="text-[#6E5656]">Account</span>
+                <span className="text-[#1A1111] tabular-nums">{bonded.accountNumber}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Requested</span>
+              <span className="text-[#1A1111] tabular-nums">{formatUGX(gross)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Net Payout</span>
+              <span className="text-[#15803D] tabular-nums">{formatUGX(payoutNet)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Gateway</span>
+              <span className="text-[#1A1111]">{pendingTx.gatewayProvider || 'Payment Gateway'}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Status</span>
+              <span
+                className={
+                  isFailed
+                    ? 'text-[#DC2626]'
+                    : isCompleted
+                      ? 'text-[#15803D]'
+                      : 'text-[#B45309]'
+                }
+              >
+                {pendingTx.status}
+              </span>
+            </div>
+          </div>
+
+          {!isFailed && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleCheckWithdraw}
+              className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
+            >
+              {loading ? 'Verifying with gateway...' : 'Check payout status'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-xs text-[#6E5656] hover:text-[#991B1B] transition-colors py-1 cursor-pointer"
+          >
+            Close
+          </button>
+        </div>
+      </ModalContainer>
+    );
+  }
 
   const hasVip = Boolean(user.hasVipPlan);
   const bonusUnlocked = hasVip && Boolean(user.hasSuccessfulDeposit);
@@ -503,48 +827,60 @@ export const WithdrawModal: React.FC<{
           </div>
         </div>
 
-        <div>
-          <label htmlFor="withdraw-method" className="block text-sm text-[#3F2E2E] mb-1.5">
-            Payout Channel
-          </label>
-          <select
-            id="withdraw-method"
-            value={method}
-            onChange={(e) => setMethod(e.target.value)}
-            className="w-full h-13 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-base text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
-          >
-            <option value="MTN Mobile Money">MTN Mobile Money</option>
-            <option value="Airtel Money">Airtel Money</option>
-            <option value="Bank Account">Bank Account</option>
-          </select>
-        </div>
-
-        <div>
-          <label htmlFor="withdraw-dest" className="block text-sm text-[#3F2E2E] mb-1.5">
-            Recipient Phone / Account Number
-          </label>
-          <input
-            id="withdraw-dest"
-            type="text"
-            required
-            value={destination}
-            onChange={(e) => setDestination(e.target.value)}
-            className="w-full h-13 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-base text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
-          />
-        </div>
+        {bonded ? (
+          <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2 text-xs sm:text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#15803D]">Bonded Payout Account</span>
+              <span className="text-xs text-[#6E5656]">Locked (Bonded Once)</span>
+            </div>
+            <div className="flex justify-between gap-2 pt-1">
+              <span className="text-[#6E5656]">Channel</span>
+              <span className="text-[#1A1111]">{bonded.method}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#6E5656]">Account / Number</span>
+              <span className="text-[#991B1B] tabular-nums">{bonded.accountNumber}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#6E5656]">Account Name</span>
+              <span className="text-[#1A1111]">{bonded.accountName}</span>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-[#F2DADA] bg-[#FFF8F8] p-4 space-y-3 text-xs sm:text-sm text-[#991B1B]">
+            <p className="leading-relaxed">
+              No withdrawal account bonded yet. Bind your MTN Mobile Money, Airtel Money, or Bank
+              Account on the Mine page before withdrawing.
+            </p>
+            {onGoToMine && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onGoToMine();
+                }}
+                className="min-h-[44px] px-5 rounded-xl glow-primary-gradient text-white text-xs sm:text-sm cursor-pointer"
+              >
+                Bond Withdraw Account in Mine
+              </button>
+            )}
+          </div>
+        )}
 
         <button
           type="submit"
-          disabled={loading || Boolean(user.withdrawRestricted) || !hasVip}
+          disabled={loading || Boolean(user.withdrawRestricted) || !hasVip || !bonded}
           className="w-full min-h-[54px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-base transition-all cursor-pointer disabled:opacity-50"
         >
           {user.withdrawRestricted
             ? 'Withdrawals Restricted'
             : !hasVip
               ? 'VIP Plan Required to Activate Withdraw'
-              : loading
-                ? 'Submitting Withdrawal...'
-                : `Confirm Withdrawal (${formatUGX(netPayout)} net)`}
+              : !bonded
+                ? 'Bond Withdraw Account in Mine First'
+                : loading
+                  ? 'Submitting Withdrawal...'
+                  : `Confirm Withdrawal (${formatUGX(netPayout)} net)`}
         </button>
       </form>
     </ModalContainer>
@@ -558,6 +894,7 @@ export const PaymentHistoryModal: React.FC<{
 }> = ({ transactions, onClose, onUpdated }) => {
   const [filter, setFilter] = useState<'All' | 'Deposit' | 'Withdrawal'>('All');
   const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const depositWithdrawOnly = transactions.filter(
     (tx) => tx.type === 'Deposit' || tx.type === 'Withdrawal'
@@ -567,11 +904,39 @@ export const PaymentHistoryModal: React.FC<{
     return tx.type === filter;
   });
 
-  const handleCheck = async (txId: string) => {
+  const handleCheckDeposit = async (txId: string) => {
+    setError(null);
     setCheckingId(txId);
     try {
       const nextState = await glowApi.checkDeposit(txId);
-      onUpdated?.(nextState, 'Deposit confirmed and credited to your Withdrawable Wallet.');
+      onUpdated?.(
+        nextState,
+        nextState.gatewayMessage ||
+          (nextState.gatewayConfirmed
+            ? 'Deposit confirmed by payment gateway.'
+            : 'Waiting for customer PIN confirmation on phone.')
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to verify deposit status.');
+    } finally {
+      setCheckingId(null);
+    }
+  };
+
+  const handleCheckWithdraw = async (txId: string) => {
+    setError(null);
+    setCheckingId(txId);
+    try {
+      const nextState = await glowApi.checkWithdraw(txId);
+      onUpdated?.(
+        nextState,
+        nextState.gatewayMessage ||
+          (nextState.gatewayConfirmed
+            ? 'Withdrawal confirmed by payment gateway.'
+            : 'Withdrawal is awaiting payment gateway confirmation.')
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to verify payout status.');
     } finally {
       setCheckingId(null);
     }
@@ -597,6 +962,12 @@ export const PaymentHistoryModal: React.FC<{
           ))}
         </div>
 
+        {error && (
+          <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C]">
+            {error}
+          </div>
+        )}
+
         {filtered.length === 0 ? (
           <p className="py-10 text-center text-sm text-[#6E5656]">
             No deposit or withdrawal records yet.
@@ -605,7 +976,8 @@ export const PaymentHistoryModal: React.FC<{
           <div className="divide-y divide-[#F5E5E5]">
             {filtered.map((tx) => {
               const positive = tx.amount >= 0;
-              const isPending = tx.status === 'Pending';
+              const isPending = tx.status === 'Pending' || tx.status === 'Processing';
+              const isFailed = tx.status === 'Failed' || tx.status === 'Expired';
               return (
                 <div key={tx.id} className="py-3.5 flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
@@ -620,19 +992,37 @@ export const PaymentHistoryModal: React.FC<{
                       <p className="text-sm text-[#1A1111]">{tx.type}</p>
                       <p className="text-xs text-[#6E5656] mt-0.5">
                         {tx.method} · {tx.reference} ·{' '}
-                        <span className={isPending ? 'text-[#B45309]' : 'text-[#15803D]'}>
+                        <span
+                          className={
+                            isFailed
+                              ? 'text-[#DC2626]'
+                              : isPending
+                                ? 'text-[#B45309]'
+                                : 'text-[#15803D]'
+                          }
+                        >
                           {tx.status === 'Completed' ? 'Approved' : tx.status}
                         </span>
                       </p>
                       <p className="text-[11px] text-[#6E5656] mt-0.5">{tx.note}</p>
-                      {isPending && tx.type === 'Deposit' && (
+                      {tx.status === 'Pending' && tx.type === 'Deposit' && (
                         <button
                           type="button"
                           disabled={checkingId === tx.id}
-                          onClick={() => handleCheck(tx.id)}
+                          onClick={() => handleCheckDeposit(tx.id)}
                           className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
                         >
                           {checkingId === tx.id ? 'Checking...' : 'Check payment'}
+                        </button>
+                      )}
+                      {tx.status === 'Processing' && tx.type === 'Withdrawal' && (
+                        <button
+                          type="button"
+                          disabled={checkingId === tx.id}
+                          onClick={() => handleCheckWithdraw(tx.id)}
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                        >
+                          {checkingId === tx.id ? 'Checking...' : 'Check payout'}
                         </button>
                       )}
                     </div>
@@ -640,11 +1030,13 @@ export const PaymentHistoryModal: React.FC<{
                   <div className="text-right shrink-0">
                     <p
                       className={`tabular-nums text-sm ${
-                        isPending
-                          ? 'text-[#B45309]'
-                          : positive
-                            ? 'text-[#15803D]'
-                            : 'text-[#1A1111]'
+                        isFailed
+                          ? 'text-[#DC2626]'
+                          : isPending
+                            ? 'text-[#B45309]'
+                            : positive
+                              ? 'text-[#15803D]'
+                              : 'text-[#1A1111]'
                       }`}
                     >
                       {positive ? '+' : '-'}
@@ -671,6 +1063,7 @@ export const NotificationsModal: React.FC<{
 }> = ({ transactions, onClose, onUpdated }) => {
   const [filter, setFilter] = useState<'All' | 'Income' | 'Transfers' | 'Rewards & Admin'>('All');
   const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const filtered = transactions.filter((tx) => {
     if (filter === 'All') return true;
@@ -685,11 +1078,39 @@ export const NotificationsModal: React.FC<{
     );
   });
 
-  const handleCheck = async (txId: string) => {
+  const handleCheckDeposit = async (txId: string) => {
+    setError(null);
     setCheckingId(txId);
     try {
       const nextState = await glowApi.checkDeposit(txId);
-      onUpdated?.(nextState, 'Deposit confirmed and credited to your Withdrawable Wallet.');
+      onUpdated?.(
+        nextState,
+        nextState.gatewayMessage ||
+          (nextState.gatewayConfirmed
+            ? 'Deposit confirmed by payment gateway.'
+            : 'Waiting for customer PIN confirmation on phone.')
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to verify deposit status.');
+    } finally {
+      setCheckingId(null);
+    }
+  };
+
+  const handleCheckWithdraw = async (txId: string) => {
+    setError(null);
+    setCheckingId(txId);
+    try {
+      const nextState = await glowApi.checkWithdraw(txId);
+      onUpdated?.(
+        nextState,
+        nextState.gatewayMessage ||
+          (nextState.gatewayConfirmed
+            ? 'Withdrawal confirmed by payment gateway.'
+            : 'Withdrawal is awaiting payment gateway confirmation.')
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to verify payout status.');
     } finally {
       setCheckingId(null);
     }
@@ -715,6 +1136,12 @@ export const NotificationsModal: React.FC<{
           ))}
         </div>
 
+        {error && (
+          <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C]">
+            {error}
+          </div>
+        )}
+
         {filtered.length === 0 ? (
           <div className="py-10 text-center space-y-2">
             <Bell className="w-6 h-6 text-[#991B1B] mx-auto" />
@@ -725,7 +1152,8 @@ export const NotificationsModal: React.FC<{
             {filtered.map((tx) => {
               const positive = tx.amount > 0;
               const negative = tx.amount < 0;
-              const isPending = tx.status === 'Pending';
+              const isPending = tx.status === 'Pending' || tx.status === 'Processing';
+              const isFailed = tx.status === 'Failed' || tx.status === 'Expired';
               return (
                 <div key={tx.id} className="py-3.5 flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
@@ -742,19 +1170,37 @@ export const NotificationsModal: React.FC<{
                       <p className="text-sm text-[#1A1111]">{tx.type}</p>
                       <p className="text-xs text-[#6E5656] mt-0.5">
                         {tx.method} · {tx.reference} ·{' '}
-                        <span className={isPending ? 'text-[#B45309]' : 'text-[#15803D]'}>
+                        <span
+                          className={
+                            isFailed
+                              ? 'text-[#DC2626]'
+                              : isPending
+                                ? 'text-[#B45309]'
+                                : 'text-[#15803D]'
+                          }
+                        >
                           {tx.status}
                         </span>
                       </p>
                       <p className="text-[11px] text-[#5A4747] mt-0.5 leading-relaxed">{tx.note}</p>
-                      {isPending && tx.type === 'Deposit' && (
+                      {tx.status === 'Pending' && tx.type === 'Deposit' && (
                         <button
                           type="button"
                           disabled={checkingId === tx.id}
-                          onClick={() => handleCheck(tx.id)}
+                          onClick={() => handleCheckDeposit(tx.id)}
                           className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
                         >
                           {checkingId === tx.id ? 'Checking...' : 'Check payment'}
+                        </button>
+                      )}
+                      {tx.status === 'Processing' && tx.type === 'Withdrawal' && (
+                        <button
+                          type="button"
+                          disabled={checkingId === tx.id}
+                          onClick={() => handleCheckWithdraw(tx.id)}
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                        >
+                          {checkingId === tx.id ? 'Checking...' : 'Check payout'}
                         </button>
                       )}
                     </div>
@@ -762,13 +1208,15 @@ export const NotificationsModal: React.FC<{
                   <div className="text-right shrink-0">
                     <p
                       className={`tabular-nums text-sm ${
-                        isPending
-                          ? 'text-[#B45309]'
-                          : positive
-                            ? 'text-[#15803D]'
-                            : negative
-                              ? 'text-[#1A1111]'
-                              : 'text-[#6E5656]'
+                        isFailed
+                          ? 'text-[#DC2626]'
+                          : isPending
+                            ? 'text-[#B45309]'
+                            : positive
+                              ? 'text-[#15803D]'
+                              : negative
+                                ? 'text-[#1A1111]'
+                                : 'text-[#6E5656]'
                       }`}
                     >
                       {tx.amount === 0

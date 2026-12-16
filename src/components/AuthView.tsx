@@ -24,14 +24,15 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
   const [showWelcome, setShowWelcome] = useState(true);
   const [mode, setMode] = useState<'register' | 'signin'>('register');
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [referralCode, setReferralCode] = useState(() => {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase() || '';
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [posterError, setPosterError] = useState(false);
@@ -39,6 +40,10 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (mode === 'register' && password !== confirmPassword) {
+      setError('Passwords do not match. Please enter the same password.');
+      return;
+    }
     setLoading(true);
     const localPhone = stripUgandaPrefix(phone);
     try {
@@ -46,10 +51,10 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
         mode === 'register'
           ? await glowApi.register({
               fullName,
-              email,
               countryCode: UGANDA_CODE,
               phone: localPhone,
               password,
+              confirmPassword,
               referralCode,
             })
           : await glowApi.login({
@@ -214,42 +219,23 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
 
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'register' && (
-                <>
-                  <div>
-                    <label
-                      htmlFor="auth-fullname"
-                      className="block text-xs text-[#5A4747] mb-1.5"
-                    >
-                      Full name
-                    </label>
-                    <input
-                      id="auth-fullname"
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g. Samuel Okello"
-                      className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="auth-email"
-                      className="block text-xs text-[#5A4747] mb-1.5"
-                    >
-                      Email address (optional, for recovery)
-                    </label>
-                    <input
-                      id="auth-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@example.com"
-                      className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
-                    />
-                  </div>
-                </>
+                <div>
+                  <label
+                    htmlFor="auth-fullname"
+                    className="block text-xs text-[#5A4747] mb-1.5"
+                  >
+                    Full name
+                  </label>
+                  <input
+                    id="auth-fullname"
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Samuel Okello"
+                    className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
+                  />
+                </div>
               )}
 
               <div>
@@ -300,20 +286,51 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
               </div>
 
               {mode === 'register' && (
-                <div>
-                  <label htmlFor="auth-referral" className="block text-xs text-[#5A4747] mb-1.5">
-                    Referral code
-                  </label>
-                  <input
-                    id="auth-referral"
-                    type="text"
-                    value={referralCode}
-                    maxLength={16}
-                    onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-                    placeholder="Optional referral code (e.g. GLW842)"
-                    className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm tabular-nums tracking-wide text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
-                  />
-                </div>
+                <>
+                  <div>
+                    <label
+                      htmlFor="auth-confirm-password"
+                      className="block text-xs text-[#5A4747] mb-1.5"
+                    >
+                      Confirm password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="auth-confirm-password"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Re-enter your password"
+                        className="w-full h-12 pl-4 pr-12 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                        className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center text-[#6E5656] hover:text-[#991B1B] cursor-pointer"
+                      >
+                        {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="auth-referral" className="block text-xs text-[#5A4747] mb-1.5">
+                      Referral code
+                    </label>
+                    <input
+                      id="auth-referral"
+                      type="text"
+                      value={referralCode}
+                      maxLength={16}
+                      onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                      placeholder="Optional referral code (e.g. GLW842)"
+                      className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm tabular-nums tracking-wide text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
+                    />
+                  </div>
+                </>
               )}
 
               <button
@@ -334,6 +351,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                 type="button"
                 onClick={() => {
                   setError(null);
+                  setConfirmPassword('');
                   setMode((prev) => (prev === 'register' ? 'signin' : 'register'));
                 }}
                 className="px-5 min-h-[44px] rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] transition-colors cursor-pointer"

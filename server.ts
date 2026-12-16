@@ -900,7 +900,8 @@ export function createApiApp(options?: {
 
   // Register account: 2,000 UGX Welcome Bonus
   app.post('/api/auth/register', (req: Request, res: Response) => {
-    const { fullName, email, countryCode, phone, password, referralCode } = req.body ?? {};
+    const { fullName, email, countryCode, phone, password, confirmPassword, referralCode } =
+      req.body ?? {};
     if (typeof fullName !== 'string' || fullName.trim().length < 2) {
       res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
       return;
@@ -915,6 +916,10 @@ export function createApiApp(options?: {
     }
     if (typeof password !== 'string' || password.length < 6) {
       res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      return;
+    }
+    if (confirmPassword !== undefined && confirmPassword !== password) {
+      res.status(400).json({ error: 'Passwords do not match. Please enter the same password.' });
       return;
     }
     const cleanEmail = typeof email === 'string' ? email.trim() : '';

@@ -69,10 +69,11 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
 
 export interface RegisterPayload {
   fullName: string;
-  email: string;
+  email?: string;
   countryCode: string;
   phone: string;
   password: string;
+  confirmPassword?: string;
   referralCode: string;
 }
 

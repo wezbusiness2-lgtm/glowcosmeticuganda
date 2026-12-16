@@ -271,13 +271,13 @@ function createInitialStore(): StoreSchema {
         {
           id: 'tx_ug_1',
           type: 'Welcome Bonus',
-          amount: 2000,
+          amount: GLOW_FUNDING_RULES.welcomeBonus,
           walletAffected: 'Bonus Wallet',
           method: 'GLOW UGANDA Welcome',
-          reference: 'GLW-REG2000',
+          reference: 'GLW-REG3000',
           status: 'Completed',
           createdAt: fiveDaysAgo,
-          note: 'Welcome Bonus (2,000 UGX)',
+          note: `Welcome Bonus (${GLOW_FUNDING_RULES.welcomeBonus.toLocaleString('en-US')} UGX)`,
         },
         {
           id: 'tx_ug_2',
@@ -666,7 +666,16 @@ export function saveStore(targetStore: StoreSchema = getStore()): void {
 }
 
 const DAILY_CYCLE_MS = 24 * 60 * 60 * 1000;
+const UGANDA_UTC_OFFSET_MS = 3 * 60 * 60 * 1000;
 const DEPOSIT_EXPIRY_MS = 5 * 60 * 1000;
+
+function getUgandaDayIndex(ms: number): number {
+  return Math.floor((ms + UGANDA_UTC_OFFSET_MS) / DAILY_CYCLE_MS);
+}
+
+function getUgandaMidnightMs(dayIndex: number): number {
+  return dayIndex * DAILY_CYCLE_MS - UGANDA_UTC_OFFSET_MS;
+}
 
 function expireStaleDepositsForUser(userId: string): boolean {
   const list = store.transactions[userId] || [];
@@ -710,17 +719,19 @@ function settleAutomaticDailyIncomeForUser(user: StoredUser): boolean {
   const plans = store.activePlans[user.id] || [];
   if (plans.length === 0) return false;
   const nowMs = Date.now();
+  const nowDayIdx = getUgandaDayIndex(nowMs);
   let changed = false;
 
   for (const plan of plans) {
     if (plan.status !== 'Active' || plan.daysClaimed >= plan.cycleDays) continue;
     const lastMs = new Date(plan.lastClaimedAt).getTime();
     if (!Number.isFinite(lastMs)) continue;
-    const elapsedMs = nowMs - lastMs;
-    if (elapsedMs < DAILY_CYCLE_MS) continue;
+    const lastDayIdx = getUgandaDayIndex(lastMs);
+    const daysElapsed = nowDayIdx - lastDayIdx;
+    if (daysElapsed <= 0) continue;
 
     const remainingDays = plan.cycleDays - plan.daysClaimed;
-    const dueDays = Math.min(remainingDays, Math.floor(elapsedMs / DAILY_CYCLE_MS));
+    const dueDays = Math.min(remainingDays, daysElapsed);
     if (dueDays <= 0) continue;
 
     store.transactions[user.id] = store.transactions[user.id] || [];
@@ -728,7 +739,7 @@ function settleAutomaticDailyIncomeForUser(user: StoredUser): boolean {
       plan.daysClaimed += 1;
       plan.totalEarned += plan.dailyIncome;
       user.withdrawableWallet += plan.dailyIncome;
-      const creditIso = new Date(lastMs + d * DAILY_CYCLE_MS).toISOString();
+      const creditIso = new Date(getUgandaMidnightMs(lastDayIdx + d)).toISOString();
       store.transactions[user.id].unshift({
         id: `tx_${crypto.randomBytes(5).toString('hex')}`,
         type: 'Daily Income',
@@ -738,11 +749,11 @@ function settleAutomaticDailyIncomeForUser(user: StoredUser): boolean {
         reference: generateReference('INC'),
         status: 'Completed',
         createdAt: creditIso,
-        note: `Automatic 24h income from ${plan.productName} credited (Day ${plan.daysClaimed}/${plan.cycleDays})`,
+        note: `Automatic midnight income from ${plan.productName} credited (Day ${plan.daysClaimed}/${plan.cycleDays})`,
       });
     }
 
-    plan.lastClaimedAt = new Date(lastMs + dueDays * DAILY_CYCLE_MS).toISOString();
+    plan.lastClaimedAt = new Date(getUgandaMidnightMs(lastDayIdx + dueDays)).toISOString();
     if (plan.daysClaimed >= plan.cycleDays) {
       plan.status = 'Completed';
     }
@@ -1366,7 +1377,7 @@ export function createApiApp(options?: {
       const needsBody = method === 'POST' || method === 'PATCH' || method === 'PUT';
       const { body, rawBody } = needsBody ? await readJsonBody(req) : { body: {}, rawBody: '' };
 
-      // Register account: 2,000 UGX Welcome Bonus
+      // Register account: 3,000 UGX Welcome Bonus
       if (method === 'POST' && pathname === '/api/auth/register') {
         const { fullName, email, countryCode, phone, password, confirmPassword, referralCode } = body;
         if (typeof fullName !== 'string' || fullName.trim().length < 2) {
@@ -1448,7 +1459,7 @@ export function createApiApp(options?: {
             reference: generateReference('GLW'),
             status: 'Completed',
             createdAt: nowIso,
-            note: 'Welcome Bonus (2,000 UGX)',
+            note: `Welcome Bonus (${GLOW_FUNDING_RULES.welcomeBonus.toLocaleString('en-US')} UGX)`,
           },
         ];
 
@@ -2434,7 +2445,7 @@ export function createApiApp(options?: {
         if (!user) return;
         sendJson(res, 403, {
           error:
-            'Manual income collection is disabled. All daily product income reflects automatically after 24 hours.',
+            'Manual income collection is disabled. All daily product income reflects automatically at midnight (00:00 EAT).',
         });
         return;
       }

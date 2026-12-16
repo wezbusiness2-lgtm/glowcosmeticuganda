@@ -561,7 +561,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                   GLOW UGANDA products
                 </p>
                 <p className="text-xs sm:text-sm text-[#6E5656] mt-0.5">
-                  Open Product page for skincare plans (15k - 2M UGX) &amp; 24h returns.
+                  Open Product page for skincare plans (15k - 2M UGX) &amp; midnight daily returns.
                 </p>
               </div>
             </div>
@@ -599,7 +599,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
         <div className="p-4">
           <p className="text-xs text-[#6E5656]">Welcome Bonus</p>
           <p className="mt-1 font-display text-base sm:text-lg text-[#991B1B] tabular-nums">
-            2,000 UGX
+            {GLOW_FUNDING_RULES.welcomeBonus.toLocaleString('en-US')} UGX
           </p>
         </div>
         <div className="p-4">

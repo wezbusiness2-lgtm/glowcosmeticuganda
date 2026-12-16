@@ -159,8 +159,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
               Radiant Skin. Greater Returns.
             </h2>
             <p className="mt-2.5 text-sm text-rose-50/90 leading-relaxed max-w-md">
-              Register for a 2,000 UGX Welcome Bonus, collect 200 UGX daily check-ins, and earn
-              across 60-day GLOW UGANDA skincare product plans.
+              Register for a {GLOW_FUNDING_RULES.welcomeBonus.toLocaleString('en-US')} UGX Welcome
+              Bonus, collect 200 UGX daily check-ins, and earn across 60-day GLOW UGANDA skincare
+              product plans.
             </p>
 
             <div className="mt-6 grid grid-cols-3 gap-4 pt-5 border-t border-white/20 text-xs">
@@ -203,7 +204,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
               </h1>
               <p className="text-sm text-[#6E5656] mt-1.5">
                 {mode === 'register'
-                  ? 'Create your account to receive a 2,000 UGX Welcome Bonus.'
+                  ? `Create your account to receive a ${GLOW_FUNDING_RULES.welcomeBonus.toLocaleString('en-US')} UGX Welcome Bonus.`
                   : 'Access your GLOW UGANDA wallet and active 60-day plans.'}
               </p>
             </div>

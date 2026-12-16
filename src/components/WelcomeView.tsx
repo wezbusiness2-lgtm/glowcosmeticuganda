@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { GLOW_WELCOME_POSTER } from '../data/glowPlans';
+import { GLOW_FUNDING_RULES, GLOW_WELCOME_POSTER } from '../data/glowPlans';
 
 interface WelcomeViewProps {
   referralCode?: string;
@@ -97,9 +97,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   Wishing You Glowing Beauty &amp; Daily Returns
                 </h1>
                 <p className="text-sm sm:text-base text-[#5A4747] leading-relaxed">
-                  Welcome to GLOW UGANDA. Create your member account to receive a 2,000 UGX
-                  Welcome Bonus, claim 200 UGX daily check-ins, and explore 60-day skincare product
-                  plans across Uganda.
+                  Welcome to GLOW UGANDA. Create your member account to receive a{' '}
+                  {GLOW_FUNDING_RULES.welcomeBonus.toLocaleString('en-US')} UGX Welcome Bonus, claim
+                  200 UGX daily check-ins, and explore 60-day skincare product plans across Uganda.
                 </p>
               </div>
 

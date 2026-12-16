@@ -31,11 +31,11 @@ interface ProfileViewProps {
 const FAQS = [
   {
     q: 'What are GLOW UGANDA’s Welcome Bonus & Daily Check-in Rules?',
-    a: 'New registration awards 2,000 UGX and Daily Check-in awards 200 UGX once a day (resetting every 24 hours). Welcome bonus and daily check-in credits cannot buy VIP plans or generate referral bonuses, and unlock for withdrawal after you complete a successful deposit (min 15,000 UGX) and have a VIP product plan.',
+    a: 'New registration awards 3,000 UGX and Daily Check-in awards 200 UGX once a day (resetting every 24 hours). Welcome bonus and daily check-in credits cannot buy VIP plans or generate referral bonuses, and unlock for withdrawal after you complete a successful deposit (min 15,000 UGX) and have a VIP product plan.',
   },
   {
     q: 'How does daily product income reflect and how do withdrawals work?',
-    a: 'Manual claiming is disabled. All daily income from active 60-day GLOW UGANDA skincare products reflects automatically in your Main Wallet every 24 hours. Withdrawals activate after having a VIP product plan and bonding your withdrawal account, with a 3,000 UGX minimum daily from 9am - 9pm and a 15% withdrawal fee.',
+    a: 'Manual claiming is disabled. All daily income from active 60-day GLOW UGANDA skincare products reflects automatically in your Main Wallet at midnight (00:00 EAT). Withdrawals activate after having a VIP product plan and bonding your withdrawal account, with a 3,000 UGX minimum daily from 9am - 9pm and a 15% withdrawal fee.',
   },
   {
     q: 'How does the 20-2-1 Referral System work?',
@@ -66,16 +66,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const totalEarned = activePlans.reduce((acc, p) => acc + p.totalEarned, 0);
   const activeCount = activePlans.filter((p) => p.status === 'Active').length;
 
-  const getNextCreditHours = (plan: ActiveProductPlan): number => {
+  const getNextMidnightLabel = (plan: ActiveProductPlan): string => {
     if (plan.status !== 'Active' || plan.daysClaimed >= plan.cycleDays) {
-      return 0;
+      return 'Cycle Completed';
     }
-    const elapsedMs = Date.now() - new Date(plan.lastClaimedAt).getTime();
-    const cycleMs = 24 * 60 * 60 * 1000;
-    if (elapsedMs >= cycleMs) {
-      return 0;
+    const dayMs = 24 * 60 * 60 * 1000;
+    const ugandaOffsetMs = 3 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    const lastMs = new Date(plan.lastClaimedAt).getTime();
+    const nowDayIdx = Math.floor((nowMs + ugandaOffsetMs) / dayMs);
+    const lastDayIdx = Number.isFinite(lastMs)
+      ? Math.floor((lastMs + ugandaOffsetMs) / dayMs)
+      : nowDayIdx;
+    if (nowDayIdx > lastDayIdx) {
+      return 'Settling midnight credit';
     }
-    return Math.ceil((cycleMs - elapsedMs) / (60 * 60 * 1000));
+    const nextMidnightMs = (nowDayIdx + 1) * dayMs - ugandaOffsetMs;
+    const remainingMs = Math.max(0, nextMidnightMs - nowMs);
+    const hrs = Math.floor(remainingMs / (60 * 60 * 1000));
+    const mins = Math.floor((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
+    if (hrs > 0) {
+      return `Midnight credit in ${hrs}h ${mins}m`;
+    }
+    return `Midnight credit in ${Math.max(1, mins)}m`;
   };
 
   const handleBindAccount = async (e: React.FormEvent) => {
@@ -366,14 +379,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
 
-        {/* Automatic 24-Hour Income Notice */}
+        {/* Automatic Midnight Income Notice */}
         <div className="rounded-xl glow-rose-surface border border-[#F2DADA] px-3.5 py-2.5 flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-lg bg-[#FCE8E8] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-3.5 h-3.5 text-[#991B1B]" />
           </div>
           <p className="text-[11px] sm:text-xs text-[#3F2E2E] leading-snug">
             Daily product income reflects automatically in your{' '}
-            <span className="text-[#1A1111]">Withdrawable Wallet</span> every 24h.
+            <span className="text-[#1A1111]">Withdrawable Wallet</span> at midnight (00:00 EAT).
           </p>
         </div>
 
@@ -397,7 +410,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {activePlans.map((plan) => {
-              const hoursLeft = getNextCreditHours(plan);
+              const nextMidnightLabel = getNextMidnightLabel(plan);
               const progressPct = Math.min(
                 100,
                 Math.round((plan.daysClaimed / plan.cycleDays) * 100)
@@ -475,11 +488,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   ) : (
                     <div className="min-h-[34px] px-3 rounded-lg bg-[#FFF8F8] border border-[#F2DADA] flex items-center justify-center gap-1.5 text-[11px] text-[#5A4747]">
                       <Clock className="w-3.5 h-3.5 text-[#991B1B] shrink-0" />
-                      <span className="tabular-nums truncate">
-                        {hoursLeft > 0
-                          ? `Next credit in ${hoursLeft}h`
-                          : 'Settling 24h cycle'}
-                      </span>
+                      <span className="tabular-nums truncate">{nextMidnightLabel}</span>
                     </div>
                   )}
                 </article>

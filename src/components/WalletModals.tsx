@@ -1442,7 +1442,7 @@ export const ActivatePlanModal: React.FC<{
               <span className="text-[#15803D] tabular-nums">
                 +{formatUGX(plan.dailyIncome)}
               </span>{' '}
-              will reflect every 24 hours across {plan.cycleDays} days.
+              will reflect automatically at midnight (00:00 EAT) across {plan.cycleDays} days.
             </p>
           </div>
 
@@ -1520,7 +1520,7 @@ export const ActivatePlanModal: React.FC<{
             <span className="text-[#1A1111] tabular-nums">{plan.cycleDays} Days</span>
           </div>
           <div className="flex justify-between text-xs">
-            <span className="text-[#6E5656]">Daily Income (Auto 24h)</span>
+            <span className="text-[#6E5656]">Daily Income (Midnight)</span>
             <span className="text-[#15803D] tabular-nums">
               +{formatUGX(plan.dailyIncome)} / day
             </span>

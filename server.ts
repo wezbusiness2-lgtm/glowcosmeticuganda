@@ -20,7 +20,7 @@ async function startServer(): Promise<void> {
   const investorSockets = new Map<string, Set<ChatSocketLike>>();
   const adminSockets = new Set<ChatSocketLike>();
   const {
-    app,
+    handleRequest,
     syncBackgroundTasks,
     sendWs,
     getInvestorChatState,
@@ -29,6 +29,17 @@ async function startServer(): Promise<void> {
   } = createApiApp({ investorSockets, adminSockets });
 
   const store = getStore();
+  const app = express();
+  app.set('trust proxy', 1);
+
+  app.use((req, res, next) => {
+    const pathname = (req.url || '/').split('?')[0];
+    if (pathname.startsWith('/api/')) {
+      void handleRequest(req, res);
+      return;
+    }
+    next();
+  });
 
   // Background 24h automatic income & 5-minute deposit expiry sweep every 30 seconds
   setInterval(syncBackgroundTasks, 30_000);

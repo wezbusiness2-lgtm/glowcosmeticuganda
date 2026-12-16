@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { GLOW_FUNDING_RULES, GLOW_WELCOME_POSTER } from '../data/glowPlans';
+import { GLOW_WELCOME_POSTER } from '../data/glowPlans';
 
 interface WelcomeViewProps {
   referralCode?: string;
@@ -134,37 +134,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 <span>Kampala, Uganda</span>
               </div>
             </div>
-          </div>
-        </section>
-
-        {/* Full-Width Key Platform Highlights Strip */}
-        <section
-          aria-label="GLOW UGANDA membership highlights"
-          className="rounded-2xl bg-white border border-[#F2DADA] grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#F2DADA] shadow-xs"
-        >
-          <div className="p-4 sm:p-5">
-            <p className="text-xs text-[#6E5656]">Welcome Bonus</p>
-            <p className="mt-1 font-display text-lg sm:text-xl text-[#991B1B] tabular-nums">
-              {GLOW_FUNDING_RULES.welcomeBonus.toLocaleString('en-US')} UGX
-            </p>
-          </div>
-          <div className="p-4 sm:p-5">
-            <p className="text-xs text-[#6E5656]">Daily Check-in</p>
-            <p className="mt-1 font-display text-lg sm:text-xl text-[#15803D] tabular-nums">
-              {GLOW_FUNDING_RULES.dailyCheckInBonus.toLocaleString('en-US')} UGX
-            </p>
-          </div>
-          <div className="p-4 sm:p-5">
-            <p className="text-xs text-[#6E5656]">Minimum Deposit</p>
-            <p className="mt-1 font-display text-lg sm:text-xl text-[#1A1111] tabular-nums">
-              {GLOW_FUNDING_RULES.minDeposit.toLocaleString('en-US')} UGX
-            </p>
-          </div>
-          <div className="p-4 sm:p-5">
-            <p className="text-xs text-[#6E5656]">Minimum Withdraw</p>
-            <p className="mt-1 font-display text-lg sm:text-xl text-[#1A1111] tabular-nums">
-              {GLOW_FUNDING_RULES.minWithdrawal.toLocaleString('en-US')} UGX
-            </p>
           </div>
         </section>
       </main>

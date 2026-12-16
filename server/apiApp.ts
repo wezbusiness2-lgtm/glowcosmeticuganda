@@ -436,13 +436,21 @@ function loadStore(): StoreSchema {
   }
 }
 
-let store = loadStore();
+let storeInstance: StoreSchema | null = null;
+let store = undefined as unknown as StoreSchema;
 
 export function getStore(): StoreSchema {
-  return store;
+  if (!storeInstance) {
+    storeInstance = loadStore();
+    store = storeInstance;
+    if (settleAllUsersDailyIncome()) {
+      saveStore(storeInstance);
+    }
+  }
+  return storeInstance;
 }
 
-export function saveStore(targetStore: StoreSchema = store): void {
+export function saveStore(targetStore: StoreSchema = getStore()): void {
   const serialized = JSON.stringify(targetStore, null, 2);
   if (!ensureDataDir()) return;
   const targetPath = getStorePath();
@@ -572,21 +580,19 @@ function settleAllUsersDailyIncome(): boolean {
   return changed;
 }
 
-if (settleAllUsersDailyIncome()) {
-  saveStore(store);
-}
-
 function signToken(userId: string): string {
+  const currentStore = getStore();
   const payload = Buffer.from(JSON.stringify({ uid: userId, iat: Date.now() })).toString('base64url');
-  const sig = crypto.createHmac('sha256', store.secret).update(payload).digest('base64url');
+  const sig = crypto.createHmac('sha256', currentStore.secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
 export function verifyToken(token: string): string | null {
+  const currentStore = getStore();
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', store.secret).update(payload).digest('base64url');
+  const expectedSig = crypto.createHmac('sha256', currentStore.secret).update(payload).digest('base64url');
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
@@ -612,16 +618,18 @@ function verifyEnvAdminPasscode(candidate: string, expected: string): boolean {
 }
 
 function signAdminToken(): string {
+  const currentStore = getStore();
   const payload = Buffer.from(JSON.stringify({ role: 'admin', iat: Date.now() })).toString('base64url');
-  const sig = crypto.createHmac('sha256', store.secret).update(payload).digest('base64url');
+  const sig = crypto.createHmac('sha256', currentStore.secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
 export function verifyAdminToken(token: string): boolean {
+  const currentStore = getStore();
   const parts = token.split('.');
   if (parts.length !== 2) return false;
   const [payload, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', store.secret).update(payload).digest('base64url');
+  const expectedSig = crypto.createHmac('sha256', currentStore.secret).update(payload).digest('base64url');
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
@@ -1016,6 +1024,7 @@ export function createApiApp(options?: {
   investorSockets?: Map<string, Set<ChatSocketLike>>;
   adminSockets?: Set<ChatSocketLike>;
 }) {
+  getStore();
   const investorSockets = options?.investorSockets ?? new Map<string, Set<ChatSocketLike>>();
   const adminSockets = options?.adminSockets ?? new Set<ChatSocketLike>();
 

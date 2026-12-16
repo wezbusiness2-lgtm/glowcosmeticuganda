@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createApiApp } from '../server/apiApp';
+import { createApiApp } from './apiApp';
 
 let cachedApi: ReturnType<typeof createApiApp> | null = null;
 

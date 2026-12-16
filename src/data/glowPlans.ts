@@ -17,6 +17,7 @@ export const GLOW_FUNDING_RULES = {
   welcomeBonus: 2000,
   dailyCheckInBonus: 200,
   minDeposit: 15000,
+  depositFeePercent: 3,
   minWithdrawal: 3000,
   withdrawalFeePercent: 15,
   withdrawalWindow: '9am - 9pm',

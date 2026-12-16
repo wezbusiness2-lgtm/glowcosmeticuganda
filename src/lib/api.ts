@@ -128,13 +128,16 @@ export const glowApi = {
     fullName: string;
     collectionEmail?: string;
   }) =>
-    apiRequest<UserDashboardState & { pendingRequestId?: string; gatewayMessage?: string }>(
-      '/api/wallet/deposit',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
+    apiRequest<
+      UserDashboardState & {
+        pendingRequestId?: string;
+        gatewayConfirmed?: boolean;
+        gatewayMessage?: string;
       }
-    ),
+    >('/api/wallet/deposit', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   checkDeposit: (txId: string) =>
     apiRequest<UserDashboardState & { gatewayConfirmed?: boolean; gatewayMessage?: string }>(
       `/api/wallet/deposit/${encodeURIComponent(txId)}/check`,
@@ -143,13 +146,16 @@ export const glowApi = {
       }
     ),
   withdraw: (payload: { amount: number; method: string; destination: string }) =>
-    apiRequest<UserDashboardState & { pendingRequestId?: string; gatewayMessage?: string }>(
-      '/api/wallet/withdraw',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
+    apiRequest<
+      UserDashboardState & {
+        pendingRequestId?: string;
+        gatewayConfirmed?: boolean;
+        gatewayMessage?: string;
       }
-    ),
+    >('/api/wallet/withdraw', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   checkWithdraw: (txId: string) =>
     apiRequest<UserDashboardState & { gatewayConfirmed?: boolean; gatewayMessage?: string }>(
       `/api/wallet/withdraw/${encodeURIComponent(txId)}/check`,

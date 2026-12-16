@@ -51,6 +51,7 @@ export interface WalletTransaction {
   type: TransactionType;
   amount: number;
   fee?: number;
+  chargedAmount?: number;
   netAmount?: number;
   walletAffected: 'Bonus Wallet' | 'Withdrawable Wallet' | 'Split Wallets';
   method: string;
@@ -64,6 +65,7 @@ export interface WalletTransaction {
   collectionEmail?: string;
   gatewayProvider?: string;
   gatewayTxId?: string;
+  gatewayReference?: string;
   gatewayStatus?: string;
   bonusDeducted?: number;
   mainDeducted?: number;

@@ -14,33 +14,16 @@ export interface GatewayInitiateResult {
   accepted: boolean;
   provider: string;
   gatewayTxId?: string;
+  gatewayReference?: string;
+  immediateStatus?: 'confirmed' | 'pending' | 'failed';
   message: string;
 }
 
-function getFlwSecret(): string | null {
-  const key = process.env.FLW_SECRET_KEY?.trim();
-  return key && key.length >= 8 ? key : null;
-}
-
-function getFlwWebhookHash(): string | null {
-  const hash = process.env.FLW_WEBHOOK_HASH?.trim();
-  return hash && hash.length >= 4 ? hash : null;
-}
-
-function getCustomGatewayConfig(): {
-  collectUrl: string | null;
-  verifyUrl: string | null;
-  payoutUrl: string | null;
-  apiKey: string | null;
+interface MarzConfig {
+  apiKey: string;
+  apiSecret: string | null;
   webhookSecret: string | null;
-} {
-  return {
-    collectUrl: process.env.PAYMENT_GATEWAY_COLLECT_URL?.trim() || null,
-    verifyUrl: process.env.PAYMENT_GATEWAY_VERIFY_URL?.trim() || null,
-    payoutUrl: process.env.PAYMENT_GATEWAY_PAYOUT_URL?.trim() || null,
-    apiKey: process.env.PAYMENT_GATEWAY_API_KEY?.trim() || null,
-    webhookSecret: process.env.PAYMENT_GATEWAY_WEBHOOK_SECRET?.trim() || null,
-  };
+  baseUrl: string;
 }
 
 function isAllowedGatewayHttpsUrl(rawUrl: string): boolean {
@@ -69,6 +52,70 @@ function isAllowedGatewayHttpsUrl(rawUrl: string): boolean {
   return true;
 }
 
+function getMarzConfig(): MarzConfig | null {
+  const apiKey = process.env.MARZPAY_API_KEY?.trim();
+  const apiSecret = process.env.MARZPAY_API_SECRET?.trim() || null;
+  if (!apiKey || apiKey.length < 6) {
+    return null;
+  }
+  // Standard MarzPay uses API Key + API Secret for Basic Auth; also support pre-encoded Basic/Bearer if provided in MARZPAY_API_KEY
+  if (!apiSecret && !/^Basic\s+/i.test(apiKey) && !apiKey.includes(':') && apiKey.length < 12) {
+    return null;
+  }
+
+  const rawBaseUrl = process.env.MARZPAY_BASE_URL?.trim() || 'https://wallet.wearemarz.com/api/v1';
+  const normalizedBaseUrl = rawBaseUrl.replace(/\/+$/, '');
+  if (!isAllowedGatewayHttpsUrl(normalizedBaseUrl)) {
+    return null;
+  }
+
+  return {
+    apiKey,
+    apiSecret,
+    webhookSecret: process.env.MARZPAY_WEBHOOK_SECRET?.trim() || null,
+    baseUrl: normalizedBaseUrl,
+  };
+}
+
+function getMarzAuthHeader(cfg: MarzConfig): string {
+  if (cfg.apiSecret) {
+    return `Basic ${Buffer.from(`${cfg.apiKey}:${cfg.apiSecret}`).toString('base64')}`;
+  }
+  if (/^Basic\s+/i.test(cfg.apiKey) || /^Bearer\s+/i.test(cfg.apiKey)) {
+    return cfg.apiKey;
+  }
+  if (cfg.apiKey.includes(':')) {
+    return `Basic ${Buffer.from(cfg.apiKey).toString('base64')}`;
+  }
+  return `Bearer ${cfg.apiKey}`;
+}
+
+function getFlwSecret(): string | null {
+  const key = process.env.FLW_SECRET_KEY?.trim();
+  return key && key.length >= 8 ? key : null;
+}
+
+function getFlwWebhookHash(): string | null {
+  const hash = process.env.FLW_WEBHOOK_HASH?.trim();
+  return hash && hash.length >= 4 ? hash : null;
+}
+
+function getCustomGatewayConfig(): {
+  collectUrl: string | null;
+  verifyUrl: string | null;
+  payoutUrl: string | null;
+  apiKey: string | null;
+  webhookSecret: string | null;
+} {
+  return {
+    collectUrl: process.env.PAYMENT_GATEWAY_COLLECT_URL?.trim() || null,
+    verifyUrl: process.env.PAYMENT_GATEWAY_VERIFY_URL?.trim() || null,
+    payoutUrl: process.env.PAYMENT_GATEWAY_PAYOUT_URL?.trim() || null,
+    apiKey: process.env.PAYMENT_GATEWAY_API_KEY?.trim() || null,
+    webhookSecret: process.env.PAYMENT_GATEWAY_WEBHOOK_SECRET?.trim() || null,
+  };
+}
+
 export function toUganda256(phone: string): string {
   const digits = phone.replace(/\D/g, '');
   if (digits.startsWith('256')) return digits;
@@ -76,11 +123,64 @@ export function toUganda256(phone: string): string {
   return `256${digits}`;
 }
 
+export function toUgandaPlus256(phone: string): string {
+  return `+${toUganda256(phone)}`;
+}
+
+function extractGatewayAmount(rawAmount: unknown): number | undefined {
+  if (typeof rawAmount === 'number') {
+    return Number.isFinite(rawAmount) ? rawAmount : undefined;
+  }
+  if (typeof rawAmount === 'string' && rawAmount.trim()) {
+    const parsed = Number(rawAmount.replace(/,/g, ''));
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  if (rawAmount && typeof rawAmount === 'object') {
+    const rawVal = (rawAmount as { raw?: unknown; value?: unknown; amount?: unknown }).raw ??
+      (rawAmount as { value?: unknown }).value ??
+      (rawAmount as { amount?: unknown }).amount;
+    return extractGatewayAmount(rawVal);
+  }
+  return undefined;
+}
+
+function extractGatewayCurrency(rawAmount: unknown, fallbackCurrency?: unknown): string | undefined {
+  if (rawAmount && typeof rawAmount === 'object') {
+    const cur = (rawAmount as { currency?: unknown }).currency;
+    if (typeof cur === 'string' && cur.trim()) {
+      return cur.trim().toUpperCase();
+    }
+  }
+  if (typeof fallbackCurrency === 'string' && fallbackCurrency.trim()) {
+    return fallbackCurrency.trim().toUpperCase();
+  }
+  return undefined;
+}
+
+function extractMarzErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== 'object') return fallback;
+  const obj = payload as {
+    message?: unknown;
+    error?: unknown;
+    errors?: Record<string, unknown>;
+  };
+  if (typeof obj.message === 'string' && obj.message.trim()) return obj.message.trim();
+  if (typeof obj.error === 'string' && obj.error.trim()) return obj.error.trim();
+  if (obj.errors && typeof obj.errors === 'object') {
+    const firstKey = Object.keys(obj.errors)[0];
+    const firstVal = firstKey ? obj.errors[firstKey] : undefined;
+    if (Array.isArray(firstVal) && typeof firstVal[0] === 'string') return firstVal[0];
+    if (typeof firstVal === 'string') return firstVal;
+  }
+  return fallback;
+}
+
 export function isPaymentGatewayConfigured(): boolean {
+  const marz = getMarzConfig();
   const flw = getFlwSecret();
   const custom = getCustomGatewayConfig();
   return Boolean(
-    flw || (custom.apiKey && (custom.collectUrl || custom.verifyUrl || custom.payoutUrl))
+    marz || flw || (custom.apiKey && (custom.collectUrl || custom.verifyUrl || custom.payoutUrl))
   );
 }
 
@@ -89,11 +189,108 @@ export async function initiateGatewayDeposit(params: {
   email?: string;
   phoneNumber: string;
   fullName: string;
+  callbackUrl?: string;
 }): Promise<GatewayInitiateResult> {
-  const flwKey = getFlwSecret();
+  const marz = getMarzConfig();
   const intlPhone = toUganda256(params.phoneNumber);
+  const plusPhone = toUgandaPlus256(params.phoneNumber);
   const network = params.tx.method.includes('Airtel') ? 'AIRTEL' : 'MTN';
 
+  const chargeAmount = params.tx.chargedAmount ?? params.tx.amount;
+
+  if (marz) {
+    const gwReference = params.tx.gatewayReference || crypto.randomUUID();
+    const callbackUrl =
+      params.callbackUrl && isAllowedGatewayHttpsUrl(params.callbackUrl)
+        ? params.callbackUrl
+        : undefined;
+    try {
+      const res = await fetch(`${marz.baseUrl}/collect-money`, {
+        method: 'POST',
+        headers: {
+          Authorization: getMarzAuthHeader(marz),
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: chargeAmount,
+          phone_number: plusPhone,
+          reference: gwReference,
+          country: 'UG',
+          description: `GLOW UGANDA Deposit ${params.tx.reference}`,
+          ...(callbackUrl ? { callback_url: callbackUrl } : {}),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        status?: string;
+        message?: string;
+        error?: string;
+        errors?: Record<string, unknown>;
+        data?: {
+          uuid?: string;
+          status?: string;
+          transaction?: { uuid?: string; reference?: string; status?: string };
+        };
+      };
+
+      if (!res.ok || String(data.status || '').toLowerCase() === 'error') {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'MarzPay',
+          gatewayReference: gwReference,
+          message: extractMarzErrorMessage(
+            data,
+            'MarzPay could not send the mobile money PIN prompt.'
+          ),
+        };
+      }
+
+      const txNode = data.data?.transaction ?? data.data;
+      const gwUuid = txNode?.uuid;
+      const gwStatus = String(txNode?.status || '').toLowerCase();
+
+      if (gwStatus === 'failed' || gwStatus === 'cancelled' || gwStatus === 'rejected') {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'MarzPay',
+          gatewayTxId: gwUuid ? String(gwUuid) : undefined,
+          gatewayReference: gwReference,
+          immediateStatus: 'failed',
+          message: extractMarzErrorMessage(
+            data,
+            'MarzPay declined the mobile money deposit request.'
+          ),
+        };
+      }
+
+      const immediateConfirmed =
+        gwStatus === 'completed' || gwStatus === 'successful' || gwStatus === 'approved';
+
+      return {
+        configured: true,
+        accepted: true,
+        provider: 'MarzPay',
+        gatewayTxId: gwUuid ? String(gwUuid) : undefined,
+        gatewayReference: gwReference,
+        immediateStatus: immediateConfirmed ? 'confirmed' : 'pending',
+        message: immediateConfirmed
+          ? 'Mobile money deposit confirmed automatically by MarzPay.'
+          : 'Mobile money PIN prompt sent automatically by MarzPay.',
+      };
+    } catch {
+      return {
+        configured: true,
+        accepted: false,
+        provider: 'MarzPay',
+        gatewayReference: gwReference,
+        message: 'Unable to reach MarzPay payment gateway.',
+      };
+    }
+  }
+
+  const flwKey = getFlwSecret();
   if (flwKey) {
     try {
       const res = await fetch('https://api.flutterwave.com/v3/charges?type=mobile_money_uganda', {
@@ -104,7 +301,7 @@ export async function initiateGatewayDeposit(params: {
         },
         body: JSON.stringify({
           tx_ref: params.tx.reference,
-          amount: params.tx.amount,
+          amount: chargeAmount,
           currency: 'UGX',
           email: params.email || `${intlPhone}@glowuganda.local`,
           phone_number: intlPhone,
@@ -161,7 +358,7 @@ export async function initiateGatewayDeposit(params: {
         },
         body: JSON.stringify({
           reference: params.tx.reference,
-          amount: params.tx.amount,
+          amount: chargeAmount,
           currency: 'UGX',
           network: params.tx.method,
           phoneNumber: intlPhone,
@@ -203,12 +400,165 @@ export async function initiateGatewayDeposit(params: {
   return {
     configured: false,
     accepted: true,
-    provider: 'Payment Gateway',
-    message: 'Awaiting payment gateway PIN confirmation.',
+    provider: 'MarzPay',
+    message: 'Awaiting mobile money PIN confirmation.',
   };
 }
 
+async function fetchMarzTransaction(
+  marz: MarzConfig,
+  tx: WalletTransaction,
+  fallbackPath: 'collect-money' | 'send-money'
+): Promise<{
+  ok: boolean;
+  uuid?: string;
+  status: string;
+  amount?: number;
+  currency?: string;
+  message?: string;
+} | null> {
+  const authHeader = getMarzAuthHeader(marz);
+  const endpoints: string[] = [];
+  if (tx.gatewayTxId) {
+    endpoints.push(`${marz.baseUrl}/transactions/${encodeURIComponent(tx.gatewayTxId)}`);
+    endpoints.push(`${marz.baseUrl}/${fallbackPath}/${encodeURIComponent(tx.gatewayTxId)}`);
+  } else if (tx.gatewayReference) {
+    endpoints.push(
+      `${marz.baseUrl}/transactions?reference=${encodeURIComponent(tx.gatewayReference)}`
+    );
+  }
+
+  for (const endpoint of endpoints) {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        Authorization: authHeader,
+        Accept: 'application/json',
+      },
+    });
+    if (res.status === 404) {
+      continue;
+    }
+    const payload = (await res.json().catch(() => ({}))) as {
+      status?: string;
+      message?: string;
+      data?: {
+        uuid?: string;
+        status?: string;
+        amount?: unknown;
+        currency?: string;
+        transaction?: {
+          uuid?: string;
+          status?: string;
+          amount?: unknown;
+          currency?: string;
+        };
+        transactions?: Array<{
+          uuid?: string;
+          reference?: string;
+          status?: string;
+          amount?: unknown;
+          currency?: string;
+        }>;
+      };
+    };
+
+    const listMatch = Array.isArray(payload.data?.transactions)
+      ? payload.data?.transactions.find(
+          (item) =>
+            (tx.gatewayTxId && item.uuid === tx.gatewayTxId) ||
+            (tx.gatewayReference && item.reference === tx.gatewayReference)
+        )
+      : undefined;
+    const node = payload.data?.transaction ?? listMatch ?? payload.data;
+    const txStatus = String(node?.status || '').toLowerCase();
+    return {
+      ok: res.ok && String(payload.status || '').toLowerCase() !== 'error',
+      uuid: node?.uuid ? String(node.uuid) : tx.gatewayTxId,
+      status: txStatus,
+      amount: extractGatewayAmount(node?.amount),
+      currency: extractGatewayCurrency(node?.amount, node?.currency),
+      message: typeof payload.message === 'string' ? payload.message : undefined,
+    };
+  }
+
+  return null;
+}
+
 export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<GatewayCheckResult> {
+  const marz = getMarzConfig();
+  if (marz) {
+    if (!tx.gatewayTxId && !tx.gatewayReference) {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'MarzPay',
+        message: 'Waiting for MarzPay transaction reference.',
+      };
+    }
+    try {
+      const result = await fetchMarzTransaction(marz, tx, 'collect-money');
+      if (!result) {
+        return {
+          configured: true,
+          outcome: 'pending',
+          provider: 'MarzPay',
+          gatewayTxId: tx.gatewayTxId,
+          message: 'Waiting for customer PIN confirmation on phone...',
+        };
+      }
+
+      const confirmedStatus =
+        result.status === 'completed' ||
+        result.status === 'successful' ||
+        result.status === 'approved';
+      const expectedCharge = tx.chargedAmount ?? tx.amount;
+      const currencyOk = !result.currency || result.currency === 'UGX';
+      const amountOk = result.amount === undefined || result.amount >= expectedCharge;
+
+      if (result.ok && confirmedStatus && currencyOk && amountOk) {
+        return {
+          configured: true,
+          outcome: 'confirmed',
+          provider: 'MarzPay',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: 'MarzPay confirmed mobile money PIN payment.',
+        };
+      }
+
+      if (
+        result.status === 'failed' ||
+        result.status === 'cancelled' ||
+        result.status === 'rejected' ||
+        result.status === 'expired'
+      ) {
+        return {
+          configured: true,
+          outcome: 'failed',
+          provider: 'MarzPay',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: 'Mobile money PIN confirmation failed or was cancelled.',
+        };
+      }
+
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'MarzPay',
+        gatewayTxId: result.uuid ?? tx.gatewayTxId,
+        message: 'Waiting for customer PIN confirmation on phone...',
+      };
+    } catch {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'MarzPay',
+        gatewayTxId: tx.gatewayTxId,
+        message: 'Could not reach MarzPay to verify PIN confirmation yet.',
+      };
+    }
+  }
+
   const flwKey = getFlwSecret();
   if (flwKey) {
     try {
@@ -237,7 +587,7 @@ export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<Gatew
         payload.status === 'success' &&
         gwStatus === 'successful' &&
         gwData?.currency === 'UGX' &&
-        Number(gwData?.amount) >= tx.amount
+        Number(gwData?.amount) >= (tx.chargedAmount ?? tx.amount)
       ) {
         return {
           configured: true,
@@ -304,7 +654,7 @@ export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<Gatew
         res.ok &&
         (s === 'successful' || s === 'approved' || s === 'completed') &&
         (!data.currency || data.currency === 'UGX') &&
-        (data.amount === undefined || Number(data.amount) >= tx.amount)
+        (data.amount === undefined || Number(data.amount) >= (tx.chargedAmount ?? tx.amount))
       ) {
         return {
           configured: true,
@@ -341,19 +691,119 @@ export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<Gatew
   return {
     configured: false,
     outcome: 'pending',
-    provider: 'Payment Gateway',
+    provider: 'MarzPay',
     message:
-      'Deposit remains pending until confirmed by the payment gateway after PIN approval.',
+      'Deposit remains pending until confirmed by MarzPay after mobile money PIN approval.',
   };
 }
 
 export async function initiateGatewayWithdraw(params: {
   tx: WalletTransaction;
   bondedAccount: BoundWithdrawAccount;
+  callbackUrl?: string;
 }): Promise<GatewayInitiateResult> {
-  const flwKey = getFlwSecret();
+  const marz = getMarzConfig();
   const netAmount = params.tx.netAmount ?? Math.abs(params.tx.amount);
 
+  if (marz) {
+    if (params.bondedAccount.method === 'Bank Account') {
+      return {
+        configured: true,
+        accepted: false,
+        provider: 'MarzPay',
+        message:
+          'Automated MarzPay payouts currently support MTN Mobile Money and Airtel Money accounts.',
+      };
+    }
+
+    const gwReference = params.tx.gatewayReference || crypto.randomUUID();
+    const callbackUrl =
+      params.callbackUrl && isAllowedGatewayHttpsUrl(params.callbackUrl)
+        ? params.callbackUrl
+        : undefined;
+
+    try {
+      const res = await fetch(`${marz.baseUrl}/send-money`, {
+        method: 'POST',
+        headers: {
+          Authorization: getMarzAuthHeader(marz),
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: netAmount,
+          phone_number: toUgandaPlus256(params.bondedAccount.accountNumber),
+          country: 'UG',
+          reference: gwReference,
+          currency: 'UGX',
+          description: `GLOW UGANDA Payout ${params.tx.reference}`,
+          ...(callbackUrl ? { callback_url: callbackUrl } : {}),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        status?: string;
+        message?: string;
+        error?: string;
+        errors?: Record<string, unknown>;
+        data?: {
+          uuid?: string;
+          status?: string;
+          transaction?: { uuid?: string; reference?: string; status?: string };
+        };
+      };
+
+      if (!res.ok || String(data.status || '').toLowerCase() === 'error') {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'MarzPay',
+          gatewayReference: gwReference,
+          message: extractMarzErrorMessage(data, 'MarzPay declined withdrawal payout.'),
+        };
+      }
+
+      const txNode = data.data?.transaction ?? data.data;
+      const gwUuid = txNode?.uuid;
+      const gwStatus = String(txNode?.status || '').toLowerCase();
+
+      if (gwStatus === 'failed' || gwStatus === 'cancelled' || gwStatus === 'rejected') {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'MarzPay',
+          gatewayTxId: gwUuid ? String(gwUuid) : undefined,
+          gatewayReference: gwReference,
+          immediateStatus: 'failed',
+          message: extractMarzErrorMessage(data, 'MarzPay reported withdrawal payout failed.'),
+        };
+      }
+
+      const immediateConfirmed =
+        gwStatus === 'completed' || gwStatus === 'successful' || gwStatus === 'approved';
+
+      return {
+        configured: true,
+        accepted: true,
+        provider: 'MarzPay',
+        gatewayTxId: gwUuid ? String(gwUuid) : undefined,
+        gatewayReference: gwReference,
+        immediateStatus: immediateConfirmed ? 'confirmed' : 'pending',
+        message: immediateConfirmed
+          ? 'Withdrawal payout sent and completed automatically by MarzPay.'
+          : 'Withdrawal sent automatically via MarzPay and awaiting completion.',
+      };
+    } catch {
+      return {
+        configured: true,
+        accepted: false,
+        provider: 'MarzPay',
+        gatewayReference: gwReference,
+        message: 'Unable to reach MarzPay payout gateway.',
+      };
+    }
+  }
+
+  const flwKey = getFlwSecret();
   if (flwKey) {
     if (params.bondedAccount.method === 'Bank Account') {
       return {
@@ -476,12 +926,82 @@ export async function initiateGatewayWithdraw(params: {
   return {
     configured: false,
     accepted: true,
-    provider: 'Payment Gateway',
-    message: 'Withdrawal submitted and awaiting payment gateway confirmation.',
+    provider: 'MarzPay',
+    message: 'Withdrawal submitted and awaiting MarzPay confirmation.',
   };
 }
 
 export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<GatewayCheckResult> {
+  const marz = getMarzConfig();
+  if (marz) {
+    if (!tx.gatewayTxId && !tx.gatewayReference) {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'MarzPay',
+        message: 'Withdrawal is processing with MarzPay...',
+      };
+    }
+    try {
+      const result = await fetchMarzTransaction(marz, tx, 'send-money');
+      if (!result) {
+        return {
+          configured: true,
+          outcome: 'pending',
+          provider: 'MarzPay',
+          gatewayTxId: tx.gatewayTxId,
+          message: 'Withdrawal is still processing with MarzPay...',
+        };
+      }
+
+      if (
+        result.ok &&
+        (result.status === 'completed' ||
+          result.status === 'successful' ||
+          result.status === 'approved')
+      ) {
+        return {
+          configured: true,
+          outcome: 'confirmed',
+          provider: 'MarzPay',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: 'MarzPay confirmed withdrawal payout completed.',
+        };
+      }
+
+      if (
+        result.status === 'failed' ||
+        result.status === 'cancelled' ||
+        result.status === 'rejected' ||
+        result.status === 'reversed'
+      ) {
+        return {
+          configured: true,
+          outcome: 'failed',
+          provider: 'MarzPay',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: result.message || 'MarzPay reported withdrawal payout failed.',
+        };
+      }
+
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'MarzPay',
+        gatewayTxId: result.uuid ?? tx.gatewayTxId,
+        message: 'Withdrawal is still processing with MarzPay...',
+      };
+    } catch {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'MarzPay',
+        gatewayTxId: tx.gatewayTxId,
+        message: 'Unable to reach MarzPay to check payout status yet.',
+      };
+    }
+  }
+
   const flwKey = getFlwSecret();
   if (flwKey && tx.gatewayTxId) {
     try {
@@ -593,8 +1113,8 @@ export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<Gate
   return {
     configured: false,
     outcome: 'pending',
-    provider: 'Payment Gateway',
-    message: 'Withdrawal remains processing until confirmed by the payment gateway.',
+    provider: 'MarzPay',
+    message: 'Withdrawal remains processing until confirmed by MarzPay.',
   };
 }
 
@@ -609,11 +1129,27 @@ export function verifyGatewayWebhookRequest(params: {
   headers: Record<string, string | string[] | undefined>;
   rawBody: string;
 }): { configured: boolean; valid: boolean } {
+  const marzWebhookSecret = getMarzConfig()?.webhookSecret || process.env.MARZPAY_WEBHOOK_SECRET?.trim() || null;
   const flwHash = getFlwWebhookHash();
   const customSecret = getCustomGatewayConfig().webhookSecret;
 
-  if (!flwHash && !customSecret) {
+  if (!marzWebhookSecret && !flwHash && !customSecret) {
     return { configured: false, valid: false };
+  }
+
+  const marzSigHeader = params.headers['x-marzpay-signature'];
+  const marzSigCandidate = Array.isArray(marzSigHeader) ? marzSigHeader[0] : marzSigHeader;
+  const effectiveMarzSecret = marzWebhookSecret || customSecret;
+  if (effectiveMarzSecret && typeof marzSigCandidate === 'string') {
+    const cleanSig = marzSigCandidate.replace(/^sha256=/i, '').trim().toLowerCase();
+    const expectedHmac = crypto
+      .createHmac('sha256', effectiveMarzSecret)
+      .update(params.rawBody)
+      .digest('hex')
+      .toLowerCase();
+    if (safeEqualStrings(cleanSig, expectedHmac)) {
+      return { configured: true, valid: true };
+    }
   }
 
   const verifHashHeader = params.headers['verif-hash'];
@@ -635,11 +1171,12 @@ export function verifyGatewayWebhookRequest(params: {
   const sigHeader = params.headers['x-gateway-signature'];
   const sigCandidate = Array.isArray(sigHeader) ? sigHeader[0] : sigHeader;
   if (customSecret && typeof sigCandidate === 'string') {
-    const cleanSig = sigCandidate.replace(/^sha256=/i, '').trim();
+    const cleanSig = sigCandidate.replace(/^sha256=/i, '').trim().toLowerCase();
     const expectedHmac = crypto
       .createHmac('sha256', customSecret)
       .update(params.rawBody)
-      .digest('hex');
+      .digest('hex')
+      .toLowerCase();
     if (safeEqualStrings(cleanSig, expectedHmac)) {
       return { configured: true, valid: true };
     }

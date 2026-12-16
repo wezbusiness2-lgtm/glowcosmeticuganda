@@ -104,6 +104,7 @@ export const DepositModal: React.FC<{
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const syncedExpiredRef = useRef<string | null>(null);
+  const autoPollingDepositRef = useRef(false);
 
   useEffect(() => {
     if (!pendingTx || pendingTx.status !== 'Pending') return;
@@ -142,7 +143,53 @@ export const DepositModal: React.FC<{
       });
   }, [pendingTx, nowMs, onConfirmed, onClose, onStatusSync]);
 
+  useEffect(() => {
+    if (!pendingTx || pendingTx.status !== 'Pending') return;
+    if (getDepositRemainingSeconds(pendingTx, Date.now()) <= 0) return;
+
+    const poller = window.setInterval(() => {
+      if (autoPollingDepositRef.current) return;
+      if (getDepositRemainingSeconds(pendingTx, Date.now()) <= 0) return;
+      autoPollingDepositRef.current = true;
+      glowApi
+        .checkDeposit(pendingTx.id)
+        .then((nextState) => {
+          if (nextState.gatewayConfirmed) {
+            onConfirmed(nextState);
+            onClose();
+            return;
+          }
+          onStatusSync?.(nextState);
+          const updatedTx = nextState.transactions.find((t) => t.id === pendingTx.id) || null;
+          if (updatedTx && updatedTx.status !== pendingTx.status) {
+            setPendingTx(updatedTx);
+            if (updatedTx.status === 'Failed' || updatedTx.status === 'Expired') {
+              setError(
+                nextState.gatewayMessage || 'Mobile money PIN confirmation failed or expired.'
+              );
+            }
+          }
+        })
+        .catch(() => {
+          // Retry quietly on next interval
+        })
+        .finally(() => {
+          autoPollingDepositRef.current = false;
+        });
+    }, 4000);
+
+    return () => {
+      window.clearInterval(poller);
+      autoPollingDepositRef.current = false;
+    };
+  }, [pendingTx, onConfirmed, onClose, onStatusSync]);
+
   const presets = [15000, 20000, 50000, 100000, 200000, 500000];
+  const numericDeposit = Math.max(0, Math.round(Number(amount) || 0));
+  const depositServiceFee = Math.round(
+    numericDeposit * (GLOW_FUNDING_RULES.depositFeePercent / 100)
+  );
+  const totalDepositCharge = numericDeposit + depositServiceFee;
 
   const handlePhoneChange = (value: string) => {
     setPhoneNumber(value);
@@ -164,6 +211,11 @@ export const DepositModal: React.FC<{
         fullName,
         collectionEmail: collectionEmail.trim() || undefined,
       });
+      if (res.gatewayConfirmed) {
+        onConfirmed(res);
+        onClose();
+        return;
+      }
       onRequestCreated(res);
       const created =
         res.transactions.find((t) => t.id === res.pendingRequestId) ||
@@ -259,14 +311,20 @@ export const DepositModal: React.FC<{
                 <>
                   A <span className="text-[#1A1111]">{networkShort}</span> prompt for{' '}
                   <span className="text-[#991B1B] tabular-nums">
-                    {formatUGX(pendingTx.amount)}
+                    {formatUGX(pendingTx.chargedAmount ?? pendingTx.amount)}
                   </span>{' '}
+                  {pendingTx.fee
+                    ? `(includes ${formatUGX(pendingTx.fee)} service fee) `
+                    : ''}
                   was sent to{' '}
                   <span className="text-[#1A1111] tabular-nums">
                     {pendingTx.phoneNumber || phoneNumber}
                   </span>
-                  . Enter your PIN within 5 minutes. Your wallet is credited only after payment
-                  gateway PIN confirmation.
+                  . Enter your PIN within 5 minutes. Your wallet is credited{' '}
+                  <span className="text-[#15803D] tabular-nums">
+                    {formatUGX(pendingTx.amount)}
+                  </span>{' '}
+                  automatically after confirmation.
                 </>
               )}
             </p>
@@ -291,12 +349,30 @@ export const DepositModal: React.FC<{
               <span className="text-[#1A1111] tabular-nums">{pendingTx.reference}</span>
             </div>
             <div className="flex justify-between">
+              <span className="text-[#6E5656]">Wallet Credit</span>
+              <span className="text-[#15803D] tabular-nums">{formatUGX(pendingTx.amount)}</span>
+            </div>
+            {typeof pendingTx.fee === 'number' && pendingTx.fee > 0 && (
+              <div className="flex justify-between">
+                <span className="text-[#6E5656]">
+                  Service Fee ({GLOW_FUNDING_RULES.depositFeePercent}%)
+                </span>
+                <span className="text-[#1A1111] tabular-nums">{formatUGX(pendingTx.fee)}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Total Charged</span>
+              <span className="text-[#991B1B] tabular-nums">
+                {formatUGX(pendingTx.chargedAmount ?? pendingTx.amount)}
+              </span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-[#6E5656]">Network</span>
               <span className="text-[#1A1111]">{pendingTx.method}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#6E5656]">Gateway</span>
-              <span className="text-[#1A1111]">{pendingTx.gatewayProvider || 'Payment Gateway'}</span>
+              <span className="text-[#1A1111]">{pendingTx.gatewayProvider || 'MarzPay'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#6E5656]">Approval Window</span>
@@ -327,14 +403,20 @@ export const DepositModal: React.FC<{
           </div>
 
           {!isTerminalBad && (
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleCheckPayment}
-              className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
-            >
-              {loading ? 'Verifying with gateway...' : 'Check gateway confirmation'}
-            </button>
+            <div className="space-y-2">
+              <p className="text-xs text-[#6E5656]">
+                Automatically checking {pendingTx.gatewayProvider || 'MarzPay'} confirmation every
+                few seconds...
+              </p>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleCheckPayment}
+                className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
+              >
+                {loading ? 'Verifying with gateway...' : 'Check confirmation now'}
+              </button>
+            </div>
           )}
 
           <button
@@ -395,6 +477,23 @@ export const DepositModal: React.FC<{
                 {val.toLocaleString('en-US')}
               </button>
             ))}
+          </div>
+
+          <div className="pt-3 border-t border-[#F2DADA] space-y-1.5 text-xs sm:text-sm">
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">Wallet Credit Amount</span>
+              <span className="tabular-nums text-[#15803D]">{formatUGX(numericDeposit)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E5656]">
+                Gateway Service Fee ({GLOW_FUNDING_RULES.depositFeePercent}%)
+              </span>
+              <span className="tabular-nums text-[#1A1111]">+{formatUGX(depositServiceFee)}</span>
+            </div>
+            <div className="flex justify-between pt-1.5 border-t border-[#F2DADA] text-sm sm:text-base">
+              <span className="text-[#1A1111]">Total Mobile Money Charge</span>
+              <span className="tabular-nums text-[#991B1B]">{formatUGX(totalDepositCharge)}</span>
+            </div>
           </div>
         </div>
 
@@ -481,7 +580,7 @@ export const DepositModal: React.FC<{
           disabled={loading}
           className="w-full min-h-[54px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-base inline-flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60"
         >
-          <span>{loading ? 'Sending prompt...' : 'Pay now'}</span>
+          <span>{loading ? 'Sending prompt...' : `Pay ${formatUGX(totalDepositCharge)} now`}</span>
           <ArrowRight className="w-5 h-5" />
         </button>
       </form>
@@ -514,10 +613,51 @@ export const WithdrawModal: React.FC<{
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const autoPollingWithdrawRef = useRef(false);
 
   const numericAmount = Math.max(0, Math.round(Number(amount) || 0));
   const feeAmount = Math.round(numericAmount * (GLOW_FUNDING_RULES.withdrawalFeePercent / 100));
   const netPayout = Math.max(0, numericAmount - feeAmount);
+
+  useEffect(() => {
+    if (!pendingTx || pendingTx.status !== 'Processing') return;
+
+    const poller = window.setInterval(() => {
+      if (autoPollingWithdrawRef.current) return;
+      autoPollingWithdrawRef.current = true;
+      glowApi
+        .checkWithdraw(pendingTx.id)
+        .then((nextState) => {
+          if (nextState.gatewayConfirmed) {
+            onSuccess(nextState);
+            onClose();
+            return;
+          }
+          const updatedTx = nextState.transactions.find((t) => t.id === pendingTx.id) || null;
+          if (updatedTx && updatedTx.status !== pendingTx.status) {
+            setPendingTx(updatedTx);
+            if (updatedTx.status === 'Failed') {
+              onRequestCreated?.(nextState);
+              setError(
+                nextState.gatewayMessage ||
+                  'Payment gateway reported this payout failed. Held funds were returned to your wallet.'
+              );
+            }
+          }
+        })
+        .catch(() => {
+          // Retry quietly on next interval
+        })
+        .finally(() => {
+          autoPollingWithdrawRef.current = false;
+        });
+    }, 4000);
+
+    return () => {
+      window.clearInterval(poller);
+      autoPollingWithdrawRef.current = false;
+    };
+  }, [pendingTx, onRequestCreated, onSuccess, onClose]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -534,6 +674,11 @@ export const WithdrawModal: React.FC<{
         method: bonded.method,
         destination: bonded.accountNumber,
       });
+      if (nextState.gatewayConfirmed) {
+        onSuccess(nextState);
+        onClose();
+        return;
+      }
       const created =
         nextState.transactions.find((t) => t.id === nextState.pendingRequestId) ||
         nextState.transactions.find((t) => t.type === 'Withdrawal' && t.status === 'Processing') ||
@@ -669,14 +814,20 @@ export const WithdrawModal: React.FC<{
           </div>
 
           {!isFailed && (
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleCheckWithdraw}
-              className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
-            >
-              {loading ? 'Verifying with gateway...' : 'Check payout status'}
-            </button>
+            <div className="space-y-2">
+              <p className="text-xs text-[#6E5656]">
+                Automatically checking {pendingTx.gatewayProvider || 'MarzPay'} payout completion
+                every few seconds...
+              </p>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleCheckWithdraw}
+                className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
+              >
+                {loading ? 'Verifying with gateway...' : 'Check payout status now'}
+              </button>
+            </div>
           )}
 
           <button

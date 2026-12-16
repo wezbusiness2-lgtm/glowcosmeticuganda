@@ -144,6 +144,9 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
   const activePendingDeposit = transactions.find(
     (t) => t.type === 'Deposit' && t.status === 'Pending'
   );
+  const activeProcessingWithdraw = transactions.find(
+    (t) => t.type === 'Withdrawal' && t.status === 'Processing'
+  );
   const pendingRemainingSeconds = activePendingDeposit
     ? getDepositRemainingSeconds(activePendingDeposit, nowMs)
     : 0;
@@ -175,6 +178,56 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
         // Ignore transient network errors; card displays expired state
       });
   }, [activePendingDeposit, pendingRemainingSeconds, onDashboardUpdated]);
+
+  useEffect(() => {
+    const depId =
+      activePendingDeposit && getDepositRemainingSeconds(activePendingDeposit, Date.now()) > 0
+        ? activePendingDeposit.id
+        : null;
+    const wdrId = activeProcessingWithdraw?.id || null;
+    if (!depId && !wdrId) return;
+
+    let inFlight = false;
+    const poller = window.setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        if (depId) {
+          const nextState = await glowApi.checkDeposit(depId);
+          const updated = nextState.transactions.find((t) => t.id === depId);
+          if (nextState.gatewayConfirmed || (updated && updated.status !== 'Pending')) {
+            onDashboardUpdated(
+              nextState,
+              nextState.gatewayMessage ||
+                (nextState.gatewayConfirmed
+                  ? 'Deposit confirmed automatically and added to your wallet.'
+                  : 'Deposit status updated.')
+            );
+            return;
+          }
+        }
+        if (wdrId) {
+          const nextState = await glowApi.checkWithdraw(wdrId);
+          const updated = nextState.transactions.find((t) => t.id === wdrId);
+          if (nextState.gatewayConfirmed || (updated && updated.status !== 'Processing')) {
+            onDashboardUpdated(
+              nextState,
+              nextState.gatewayMessage ||
+                (nextState.gatewayConfirmed
+                  ? 'Withdrawal payout confirmed automatically.'
+                  : 'Withdrawal status updated.')
+            );
+          }
+        }
+      } catch {
+        // Ignore transient polling failures
+      } finally {
+        inFlight = false;
+      }
+    }, 6000);
+
+    return () => window.clearInterval(poller);
+  }, [activePendingDeposit?.id, activeProcessingWithdraw?.id, onDashboardUpdated]);
 
   const recentRequests = transactions
     .filter((t) => t.type === 'Deposit' || t.type === 'Withdrawal')
@@ -541,7 +594,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
       {/* Funding Rules Summary Strip */}
       <section
         aria-label="Platform funding rules"
-        className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#F2DADA]"
+        className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-[#F2DADA]"
       >
         <div className="p-4">
           <p className="text-xs text-[#6E5656]">Welcome Bonus</p>
@@ -562,12 +615,18 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
           </p>
         </div>
         <div className="p-4">
+          <p className="text-xs text-[#6E5656]">Deposit Fee</p>
+          <p className="mt-1 font-display text-base sm:text-lg text-[#1A1111] tabular-nums">
+            {GLOW_FUNDING_RULES.depositFeePercent}%
+          </p>
+        </div>
+        <div className="p-4">
           <p className="text-xs text-[#6E5656]">Minimum Withdraw</p>
           <p className="mt-1 font-display text-base sm:text-lg text-[#1A1111] tabular-nums">
             3,000 UGX
           </p>
         </div>
-        <div className="col-span-2 sm:col-span-1 p-4">
+        <div className="p-4">
           <p className="text-xs text-[#6E5656]">Withdraw Fee</p>
           <p className="mt-1 font-display text-base sm:text-lg text-[#1A1111] tabular-nums">
             {GLOW_FUNDING_RULES.withdrawalFeePercent}%

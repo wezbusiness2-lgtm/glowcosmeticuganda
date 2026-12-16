@@ -116,6 +116,55 @@ function verifyPassword(password: string, hash: string, salt: string): boolean {
   return crypto.timingSafeEqual(candidate, stored);
 }
 
+function isPublicHttpsUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '169.254.169.254' ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function resolvePublicWebhookUrl(req: IncomingMessage): string | undefined {
+  const envUrl = process.env.APP_URL?.trim();
+  if (envUrl) {
+    const parsedEnv = isPublicHttpsUrl(envUrl);
+    if (parsedEnv) {
+      return `${parsedEnv.origin}/api/payments/gateway/webhook`;
+    }
+  }
+  const protoHeader = req.headers['x-forwarded-proto'];
+  const proto = (Array.isArray(protoHeader) ? protoHeader[0] : protoHeader || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const hostHeader = req.headers['x-forwarded-host'] || req.headers.host;
+  const host = (Array.isArray(hostHeader) ? hostHeader[0] : hostHeader || '').split(',')[0].trim();
+  if (proto === 'https' && host) {
+    const parsedReq = isPublicHttpsUrl(`https://${host}`);
+    if (parsedReq) {
+      return `${parsedReq.origin}/api/payments/gateway/webhook`;
+    }
+  }
+  return undefined;
+}
+
 const REFERRAL_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function generateReferralCode(existingCodes?: Set<string>): string {
@@ -1186,7 +1235,7 @@ export function createApiApp(options?: {
       const needsBody = method === 'POST' || method === 'PATCH' || method === 'PUT';
       const { body, rawBody } = needsBody ? await readJsonBody(req) : { body: {}, rawBody: '' };
 
-      if (method === 'GET' && pathname === '/api/health') {
+      if (method === 'GET' && (pathname === '/api/health' || pathname === '/api/index')) {
         sendJson(res, 200, { ok: true });
         return;
       }
@@ -1524,24 +1573,31 @@ export function createApiApp(options?: {
             : user.email || undefined;
 
         const rounded = Math.round(numAmount);
+        const fee = Math.round(rounded * (GLOW_FUNDING_RULES.depositFeePercent / 100));
+        const chargedAmount = rounded + fee;
         const nowMs = Date.now();
         const createdAtIso = new Date(nowMs).toISOString();
         const expiresAtIso = new Date(nowMs + DEPOSIT_EXPIRY_MS).toISOString();
         const txId = `tx_${crypto.randomBytes(5).toString('hex')}`;
+        const gatewayReference = crypto.randomUUID();
+        const callbackUrl = resolvePublicWebhookUrl(req);
         const tx: WalletTransaction = {
           id: txId,
           type: 'Deposit',
           amount: rounded,
+          fee,
+          chargedAmount,
           walletAffected: 'Withdrawable Wallet',
           method: resolvedMethod,
           reference: generateReference('DEP'),
           status: 'Pending',
           createdAt: createdAtIso,
           expiresAt: expiresAtIso,
-          note: `Awaiting ${resolvedMethod} PIN confirmation via payment gateway on ${normalizedLocal} (${cleanName}) · Expires in 5 mins`,
+          note: `Awaiting ${resolvedMethod} PIN confirmation via payment gateway on ${normalizedLocal} (${cleanName}) · Service fee ${fee.toLocaleString('en-US')} UGX (${GLOW_FUNDING_RULES.depositFeePercent}%) · Total pay ${chargedAmount.toLocaleString('en-US')} UGX · Expires in 5 mins`,
           phoneNumber: normalizedLocal,
           accountName: cleanName,
           collectionEmail: cleanEmail,
+          gatewayReference,
           gatewayStatus: 'PENDING_PIN',
         };
 
@@ -1550,6 +1606,7 @@ export function createApiApp(options?: {
           email: cleanEmail,
           phoneNumber: normalizedLocal,
           fullName: cleanName,
+          callbackUrl,
         });
         if (gw.configured && !gw.accepted) {
           sendJson(res, 400, { error: gw.message });
@@ -1560,12 +1617,29 @@ export function createApiApp(options?: {
         if (gw.gatewayTxId) {
           tx.gatewayTxId = gw.gatewayTxId;
         }
+        if (gw.gatewayReference) {
+          tx.gatewayReference = gw.gatewayReference;
+        }
+
+        if (gw.immediateStatus === 'confirmed') {
+          tx.status = 'Approved';
+          tx.gatewayStatus = 'PIN_CONFIRMED';
+          tx.note = `Confirmed automatically by ${gw.provider} after ${resolvedMethod} PIN approval (${normalizedLocal}) · Wallet credited ${tx.amount.toLocaleString('en-US')} UGX · Service fee ${fee.toLocaleString('en-US')} UGX`;
+          user.withdrawableWallet += tx.amount;
+        } else {
+          tx.note = `Awaiting ${resolvedMethod} PIN confirmation via ${gw.provider} on ${normalizedLocal} (${cleanName}) · Service fee ${fee.toLocaleString('en-US')} UGX (${GLOW_FUNDING_RULES.depositFeePercent}%) · Total pay ${chargedAmount.toLocaleString('en-US')} UGX · Expires in 5 mins`;
+        }
 
         store.transactions[user.id] = store.transactions[user.id] || [];
         store.transactions[user.id].unshift(tx);
 
         saveStore(store);
-        sendJson(res, 200, { ...buildDashboard(user), pendingRequestId: txId, gatewayMessage: gw.message });
+        sendJson(res, 200, {
+          ...buildDashboard(user),
+          pendingRequestId: txId,
+          gatewayConfirmed: gw.immediateStatus === 'confirmed',
+          gatewayMessage: gw.message,
+        });
         return;
       }
 
@@ -1622,7 +1696,9 @@ export function createApiApp(options?: {
         if (check.outcome === 'confirmed') {
           tx.status = 'Approved';
           tx.gatewayStatus = 'PIN_CONFIRMED';
-          tx.note = `Confirmed by ${check.provider} after ${tx.method} PIN approval (${tx.phoneNumber || user.phone})`;
+          tx.note = tx.fee
+            ? `Confirmed by ${check.provider} after ${tx.method} PIN approval (${tx.phoneNumber || user.phone}) · Wallet credited ${tx.amount.toLocaleString('en-US')} UGX · Service fee ${tx.fee.toLocaleString('en-US')} UGX`
+            : `Confirmed by ${check.provider} after ${tx.method} PIN approval (${tx.phoneNumber || user.phone})`;
           user.withdrawableWallet += tx.amount;
           saveStore(store);
           sendJson(res, 200, {
@@ -1738,6 +1814,8 @@ export function createApiApp(options?: {
               : 'Withdrawable Wallet';
 
         const txId = `tx_${crypto.randomBytes(5).toString('hex')}`;
+        const gatewayReference = crypto.randomUUID();
+        const callbackUrl = resolvePublicWebhookUrl(req);
         const tx: WalletTransaction = {
           id: txId,
           type: 'Withdrawal',
@@ -1750,6 +1828,7 @@ export function createApiApp(options?: {
           status: 'Processing',
           createdAt: new Date().toISOString(),
           note: `Payout to ${bondedDestination} · 15% fee (${fee.toLocaleString('en-US')} UGX) · Net ${netAmount.toLocaleString('en-US')} UGX · Awaiting gateway confirmation`,
+          gatewayReference,
           gatewayStatus: 'PENDING_GATEWAY',
           bonusDeducted,
           mainDeducted,
@@ -1758,6 +1837,7 @@ export function createApiApp(options?: {
         const gw = await initiateGatewayWithdraw({
           tx,
           bondedAccount: user.boundWithdrawAccount,
+          callbackUrl,
         });
         if (gw.configured && !gw.accepted) {
           user.bonusWallet += bonusDeducted;
@@ -1770,12 +1850,28 @@ export function createApiApp(options?: {
         if (gw.gatewayTxId) {
           tx.gatewayTxId = gw.gatewayTxId;
         }
+        if (gw.gatewayReference) {
+          tx.gatewayReference = gw.gatewayReference;
+        }
+
+        if (gw.immediateStatus === 'confirmed') {
+          tx.status = 'Completed';
+          tx.gatewayStatus = 'CONFIRMED';
+          tx.note = `${tx.note.replace(' · Awaiting gateway confirmation', '')} · Confirmed automatically by ${gw.provider}`;
+        } else {
+          tx.note = `Payout to ${bondedDestination} · 15% fee (${fee.toLocaleString('en-US')} UGX) · Net ${netAmount.toLocaleString('en-US')} UGX · Awaiting ${gw.provider} confirmation`;
+        }
 
         store.transactions[user.id] = store.transactions[user.id] || [];
         store.transactions[user.id].unshift(tx);
 
         saveStore(store);
-        sendJson(res, 200, { ...buildDashboard(user), pendingRequestId: txId, gatewayMessage: gw.message });
+        sendJson(res, 200, {
+          ...buildDashboard(user),
+          pendingRequestId: txId,
+          gatewayConfirmed: gw.immediateStatus === 'confirmed',
+          gatewayMessage: gw.message,
+        });
         return;
       }
 
@@ -1871,28 +1967,52 @@ export function createApiApp(options?: {
 
         const webhookBody = body as {
           event?: string;
+          event_type?: string;
           status?: string;
           reference?: string;
           tx_ref?: string;
           transactionId?: string | number;
-          data?: {
+          transaction?: {
+            uuid?: string;
             id?: string | number;
             tx_ref?: string;
             reference?: string;
             status?: string;
-            amount?: number;
+            amount?: unknown;
             currency?: string;
+          };
+          data?: {
+            uuid?: string;
+            id?: string | number;
+            tx_ref?: string;
+            reference?: string;
+            status?: string;
+            amount?: unknown;
+            currency?: string;
+            transaction?: {
+              uuid?: string;
+              id?: string | number;
+              tx_ref?: string;
+              reference?: string;
+              status?: string;
+              amount?: unknown;
+              currency?: string;
+            };
           };
         };
 
+        const txNode =
+          webhookBody.transaction ?? webhookBody.data?.transaction ?? webhookBody.data;
         const refCandidate = String(
-          webhookBody.data?.tx_ref ||
-            webhookBody.data?.reference ||
+          txNode?.tx_ref ||
+            txNode?.reference ||
             webhookBody.tx_ref ||
             webhookBody.reference ||
             ''
         ).trim();
-        const gwIdCandidate = String(webhookBody.data?.id || webhookBody.transactionId || '').trim();
+        const gwIdCandidate = String(
+          txNode?.uuid || txNode?.id || webhookBody.transactionId || ''
+        ).trim();
 
         if (!refCandidate && !gwIdCandidate) {
           sendJson(res, 400, { error: 'Missing transaction reference.' });
@@ -1905,7 +2025,8 @@ export function createApiApp(options?: {
           const list = store.transactions[u.id] || [];
           const found = list.find(
             (t) =>
-              (refCandidate && t.reference === refCandidate) ||
+              (refCandidate &&
+                (t.reference === refCandidate || t.gatewayReference === refCandidate)) ||
               (gwIdCandidate && t.gatewayTxId === gwIdCandidate)
           );
           if (found) {
@@ -1924,11 +2045,43 @@ export function createApiApp(options?: {
           saveStore(store);
         }
 
-        const rawStatus = String(webhookBody.data?.status || webhookBody.status || '').toLowerCase();
+        const rawStatus = String(txNode?.status || webhookBody.status || '').toLowerCase();
+        const eventType = String(webhookBody.event_type || webhookBody.event || '').toLowerCase();
         const isSuccessHint =
-          rawStatus === 'successful' || rawStatus === 'completed' || rawStatus === 'approved';
+          rawStatus === 'successful' ||
+          rawStatus === 'completed' ||
+          rawStatus === 'approved' ||
+          eventType.endsWith('.completed') ||
+          eventType.endsWith('.successful');
         const isFailHint =
-          rawStatus === 'failed' || rawStatus === 'cancelled' || rawStatus === 'reversed';
+          rawStatus === 'failed' ||
+          rawStatus === 'cancelled' ||
+          rawStatus === 'reversed' ||
+          rawStatus === 'rejected' ||
+          rawStatus === 'expired' ||
+          eventType.endsWith('.failed') ||
+          eventType.endsWith('.cancelled');
+
+        const rawAmt = txNode?.amount;
+        const webhookAmount =
+          typeof rawAmt === 'number'
+            ? rawAmt
+            : typeof rawAmt === 'string' && rawAmt.trim()
+              ? Number(rawAmt.replace(/,/g, ''))
+              : rawAmt && typeof rawAmt === 'object'
+                ? Number((rawAmt as { raw?: unknown; value?: unknown }).raw ?? (rawAmt as { value?: unknown }).value)
+                : undefined;
+        const webhookCurrency =
+          rawAmt && typeof rawAmt === 'object' && typeof (rawAmt as { currency?: unknown }).currency === 'string'
+            ? String((rawAmt as { currency: string }).currency).toUpperCase()
+            : typeof txNode?.currency === 'string'
+              ? txNode.currency.toUpperCase()
+              : undefined;
+        const webhookCurrencyOk = !webhookCurrency || webhookCurrency === 'UGX';
+        const expectedDepositCharge = targetTx.chargedAmount ?? targetTx.amount;
+        const webhookAmountOk =
+          webhookAmount === undefined ||
+          (Number.isFinite(webhookAmount) && webhookAmount >= expectedDepositCharge);
 
         if (targetTx.type === 'Deposit' && targetTx.status === 'Pending') {
           if (gwIdCandidate && !targetTx.gatewayTxId) {
@@ -1936,18 +2089,22 @@ export function createApiApp(options?: {
           }
           const verified = await verifyGatewayDeposit(targetTx);
           const confirmed = verified.configured
-            ? verified.outcome === 'confirmed'
-            : isSuccessHint &&
-              (!webhookBody.data?.currency || webhookBody.data.currency === 'UGX') &&
-              (webhookBody.data?.amount === undefined ||
-                Number(webhookBody.data.amount) >= targetTx.amount);
+            ? verified.outcome === 'confirmed' ||
+              (verified.outcome === 'pending' && isSuccessHint && webhookCurrencyOk && webhookAmountOk)
+            : isSuccessHint && webhookCurrencyOk && webhookAmountOk;
           const failed = verified.configured ? verified.outcome === 'failed' : isFailHint;
 
           if (confirmed) {
             targetTx.status = 'Approved';
             targetTx.gatewayStatus = 'PIN_CONFIRMED';
-            targetTx.gatewayProvider = verified.configured ? verified.provider : 'Gateway Webhook';
-            targetTx.note = `Confirmed by ${targetTx.gatewayProvider} after ${targetTx.method} PIN approval (${targetTx.phoneNumber || targetUser.phone})`;
+            targetTx.gatewayProvider = verified.configured
+              ? verified.provider
+              : webhookBody.event_type
+                ? 'MarzPay'
+                : 'Gateway Webhook';
+            targetTx.note = targetTx.fee
+              ? `Confirmed by ${targetTx.gatewayProvider} after ${targetTx.method} PIN approval (${targetTx.phoneNumber || targetUser.phone}) · Wallet credited ${targetTx.amount.toLocaleString('en-US')} UGX · Service fee ${targetTx.fee.toLocaleString('en-US')} UGX`
+              : `Confirmed by ${targetTx.gatewayProvider} after ${targetTx.method} PIN approval (${targetTx.phoneNumber || targetUser.phone})`;
             targetUser.withdrawableWallet += targetTx.amount;
             saveStore(store);
           } else if (failed) {
@@ -1961,14 +2118,20 @@ export function createApiApp(options?: {
             targetTx.gatewayTxId = gwIdCandidate;
           }
           const verified = await verifyGatewayWithdraw(targetTx);
-          const confirmed = verified.configured ? verified.outcome === 'confirmed' : isSuccessHint;
+          const confirmed = verified.configured
+            ? verified.outcome === 'confirmed' || (verified.outcome === 'pending' && isSuccessHint)
+            : isSuccessHint;
           const failed = verified.configured ? verified.outcome === 'failed' : isFailHint;
 
           if (confirmed) {
             targetTx.status = 'Completed';
             targetTx.gatewayStatus = 'CONFIRMED';
-            targetTx.gatewayProvider = verified.configured ? verified.provider : 'Gateway Webhook';
-            targetTx.note = `${targetTx.note.replace(' · Awaiting gateway confirmation', '')} · Confirmed by ${targetTx.gatewayProvider}`;
+            targetTx.gatewayProvider = verified.configured
+              ? verified.provider
+              : webhookBody.event_type
+                ? 'MarzPay'
+                : 'Gateway Webhook';
+            targetTx.note = `${targetTx.note.replace(/\s*·\s*Awaiting [^·]+ confirmation$/, '')} · Confirmed by ${targetTx.gatewayProvider}`;
             saveStore(store);
           } else if (failed) {
             targetTx.status = 'Failed';

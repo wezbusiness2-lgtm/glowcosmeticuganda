@@ -30,8 +30,22 @@ export const GLOW_FUNDING_RULES = {
 
 export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   {
-    id: 'glow-radiance-bar-soap',
+    id: 'glow-rosewater-facial-mist',
     rank: 1,
+    productName: 'GLOW Rosewater Facial Mist',
+    productCategory: 'Daily Care',
+    productDescription: 'Refreshing Damascus rosewater botanical mist that tones, cools, and brightens skin.',
+    productForm: 'serum',
+    image: '/src/assets/images/glow_rosewater_mist_1797500561507.jpg',
+    group: 'Daily Care',
+    investAmount: 10000,
+    cycleDays: 60,
+    dailyIncome: 2000,
+    totalIncome: 120000,
+  },
+  {
+    id: 'glow-radiance-bar-soap',
+    rank: 2,
     productName: 'GLOW Radiance Bar Soap',
     productCategory: 'Daily Care',
     productDescription: 'Botanical clarifying bar infused with warm citrus extracts for bright, clean skin.',
@@ -44,8 +58,22 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
     totalIncome: 180000,
   },
   {
+    id: 'glow-aloe-hydrating-gel',
+    rank: 3,
+    productName: 'GLOW Aloe Hydrating Gel',
+    productCategory: 'Daily Care',
+    productDescription: 'Cooling pure Ugandan aloe vera facial gel crafted for calm, plump skin hydration.',
+    productForm: 'cream',
+    image: '/src/assets/images/glow_aloe_gel_1797500561929.jpg',
+    group: 'Daily Care',
+    investAmount: 25000,
+    cycleDays: 60,
+    dailyIncome: 5000,
+    totalIncome: 300000,
+  },
+  {
     id: 'glow-vitamin-c-serum',
-    rank: 2,
+    rank: 4,
     productName: 'GLOW Vitamin C Serum',
     productCategory: 'Daily Care',
     productDescription: 'Concentrated radiance facial drops targeting uneven tone and daily antioxidant defense.',
@@ -59,7 +87,7 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   },
   {
     id: 'glow-carrot-lotion',
-    rank: 3,
+    rank: 5,
     productName: 'GLOW Carrot Lotion',
     productCategory: 'Daily Care',
     productDescription: 'Signature carrot extract brightening lotion engineered for smooth, luminous hydration.',
@@ -73,7 +101,7 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   },
   {
     id: 'glow-shea-body-butter',
-    rank: 4,
+    rank: 6,
     productName: 'GLOW Shea Body Butter',
     productCategory: 'Daily Care',
     productDescription: 'Whipped Ugandan shea butter balm providing deep moisture lock and velvet softness.',
@@ -87,7 +115,7 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   },
   {
     id: 'glow-brightening-body-milk',
-    rank: 5,
+    rank: 7,
     productName: 'GLOW Brightening Body Milk',
     productCategory: 'Targeted Care',
     productDescription: 'Silky niacinamide and botanical body milk supporting even tone across all skin types.',
@@ -101,7 +129,7 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   },
   {
     id: 'glow-exfoliating-scrub-set',
-    rank: 6,
+    rank: 8,
     productName: 'GLOW Exfoliating Scrub Set',
     productCategory: 'Targeted Care',
     productDescription: 'Dual-jar botanical polish and soothing mist kit for weekly micro-exfoliation.',
@@ -115,7 +143,7 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   },
   {
     id: 'glow-anti-aging-night-cream',
-    rank: 7,
+    rank: 9,
     productName: 'GLOW Anti-Aging Night Cream',
     productCategory: 'Targeted Care',
     productDescription: 'Peptide and hyaluronic restorative cream working overnight for firm, supple radiance.',
@@ -129,7 +157,7 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   },
   {
     id: 'glow-advanced-facial-kit',
-    rank: 8,
+    rank: 10,
     productName: 'GLOW Advanced Facial Kit',
     productCategory: 'Targeted Care',
     productDescription: 'Complete 4-step clinical facial regimen combining cleanser, serum, cream, and SPF veil.',
@@ -143,7 +171,7 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   },
   {
     id: 'glow-royal-elixir-gold-set',
-    rank: 9,
+    rank: 11,
     productName: 'GLOW Royal Elixir Gold Set',
     productCategory: 'Targeted Care',
     productDescription: '24k gold-infused rejuvenating serum and peptide cream duo crafted for deep cellular renewal.',
@@ -157,7 +185,7 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   },
   {
     id: 'glow-luxury-body-care-hamper',
-    rank: 10,
+    rank: 12,
     productName: 'GLOW Luxury Body Care Hamper',
     productCategory: 'Luxury Sets',
     productDescription: 'Signature curated gift hamper featuring Carrot Lotion, Body Milk, Shea Butter, and Soap.',
@@ -171,7 +199,7 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   },
   {
     id: 'glow-premium-spa-collection',
-    rank: 11,
+    rank: 13,
     productName: 'GLOW Premium Spa Collection',
     productCategory: 'Luxury Sets',
     productDescription: 'Flagship full-line salon & spa vault curated for executive retail and distributor partners.',
@@ -185,7 +213,7 @@ export const GLOW_PRODUCT_PLANS: GlowProductPlan[] = [
   },
   {
     id: 'glow-executive-platinum-vault',
-    rank: 12,
+    rank: 14,
     productName: 'GLOW Executive Platinum Vault',
     productCategory: 'Luxury Sets',
     productDescription: 'Flagship five-piece obsidian and gold presentation coffret for elite GLOW UGANDA partners.',

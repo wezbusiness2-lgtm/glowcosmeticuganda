@@ -954,8 +954,14 @@ export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<Gate
         };
       }
 
+      const expectedNet = tx.netAmount ?? Math.abs(tx.amount);
+      const currencyOk = !result.currency || result.currency === 'UGX';
+      const amountOk = result.amount === undefined || result.amount >= expectedNet;
+
       if (
         result.ok &&
+        currencyOk &&
+        amountOk &&
         (result.status === 'completed' ||
           result.status === 'successful' ||
           result.status === 'approved')

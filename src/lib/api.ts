@@ -95,10 +95,6 @@ export const glowApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  loginDemo: () =>
-    apiRequest<UserDashboardState & { token: string }>('/api/auth/demo', {
-      method: 'POST',
-    }),
   logout: async () => {
     await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
     setStoredToken(null);
@@ -289,10 +285,9 @@ export const glowApi = {
           method: 'DELETE',
         }
       ),
-    resetWebsite: (clearDemoAccount = false) =>
+    resetWebsite: () =>
       glowApi.admin.request<AdminOverviewResponse>('/api/admin/reset-website', {
         method: 'POST',
-        body: JSON.stringify({ clearDemoAccount }),
       }),
     removePlan: (userId: string, activePlanId: string) =>
       glowApi.admin.request<AdminOverviewResponse>(

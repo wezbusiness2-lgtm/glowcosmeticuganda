@@ -68,7 +68,6 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
   const [adjustNote, setAdjustNote] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminInvestorSummary | null>(null);
   const [showResetModal, setShowResetModal] = useState(false);
-  const [clearDemoOnReset, setClearDemoOnReset] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
 
   const fetchOverview = async () => {
@@ -272,14 +271,10 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
     setActionError(null);
     setBusyActionId('reset-website');
     try {
-      const next = await glowApi.admin.resetWebsite(clearDemoOnReset);
+      const next = await glowApi.admin.resetWebsite();
       setOverview(next);
       setShowResetModal(false);
-      showNotice(
-        clearDemoOnReset
-          ? 'Website data deleted and reset to 0 investor accounts.'
-          : 'Website test data deleted and reset to clean defaults.'
-      );
+      showNotice('Website data deleted and reset to 0 investor accounts.');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to reset website data.');
     } finally {
@@ -507,10 +502,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setClearDemoOnReset(false);
-                    setShowResetModal(true);
-                  }}
+                  onClick={() => setShowResetModal(true)}
                   className="min-h-[42px] px-4 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-xs text-[#B91C1C] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -1402,18 +1394,6 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               deposits, withdrawals, active plans, support tickets, and live chats from persistent
               storage. Your Admin passcode stays intact.
             </p>
-
-            <label className="flex items-start gap-2.5 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] p-3 text-xs text-[#3F2E2E] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={clearDemoOnReset}
-                onChange={(e) => setClearDemoOnReset(e.target.checked)}
-                className="mt-0.5 rounded border-[#E5CECE] accent-[#991B1B]"
-              />
-              <span>
-                Also remove the built-in Demo account (start completely empty with 0 investors)
-              </span>
-            </label>
 
             <div className="flex items-center gap-2.5 pt-2">
               <button

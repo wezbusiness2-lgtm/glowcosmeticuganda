@@ -35,7 +35,7 @@ const FAQS = [
   },
   {
     q: 'How does daily product income reflect and how do withdrawals work?',
-    a: 'Manual claiming is disabled. All daily income from active 60-day GLOW UGANDA skincare products reflects automatically in your Main Wallet at midnight (00:00 EAT). Withdrawals activate after having a VIP product plan and bonding your withdrawal account, with a 3,000 UGX minimum daily from 9am - 9pm and a 15% withdrawal fee.',
+    a: 'Manual claiming is disabled. All daily income from active 60-day GLOW UGANDA skincare products reflects automatically in your Main Wallet at midnight (00:00 EAT). Deposits carry a 3% service fee paid by the investor on top so your full deposit amount is credited. Withdrawals activate after having a VIP product plan and bonding your withdrawal account (3,000 UGX minimum daily from 9am - 9pm), and you receive the exact net payout after the 15% withdrawal fee.',
   },
   {
     q: 'How does the 20-2-1 Referral System work?',

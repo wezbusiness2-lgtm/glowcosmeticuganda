@@ -195,183 +195,25 @@ function maskPhone(countryCode: string, phone: string): string {
 }
 
 function createInitialStore(): StoreSchema {
-  const demoId = 'user_glow_uganda_demo';
-  const demoPassword = hashPassword('glowdemo');
-  const now = Date.now();
-  const oneDayAgo = new Date(now - 26 * 60 * 60 * 1000).toISOString();
-  const threeDaysAgo = new Date(now - 74 * 60 * 60 * 1000).toISOString();
-  const fiveDaysAgo = new Date(now - 120 * 60 * 60 * 1000).toISOString();
-
-  const demoUser: StoredUser = {
-    id: demoId,
-    fullName: 'Samuel Okello',
-    email: 'samuel.okello@example.com',
-    countryCode: '+256',
-    phone: '772104820',
-    referralCode: 'GLW842',
-    referredBy: null,
-    bonusWallet: GLOW_FUNDING_RULES.welcomeBonus + GLOW_FUNDING_RULES.dailyCheckInBonus,
-    withdrawableWallet: 24300,
-    boundWithdrawAccount: {
-      method: 'MTN Mobile Money',
-      accountNumber: '0772104820',
-      accountName: 'Samuel Okello',
-      boundAt: fiveDaysAgo,
-    },
-    lastCheckInAt: oneDayAgo,
-    createdAt: fiveDaysAgo,
-    passwordHash: demoPassword.hash,
-    passwordSalt: demoPassword.salt,
-  };
-
-  const usedCodes = new Set<string>([demoUser.referralCode]);
-
   return {
     secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
     adminAccount: {
-      referralCode: generateReferralCode(usedCodes),
+      referralCode: generateReferralCode(),
       withdrawableWallet: 0,
       claimedMilestones: [],
     },
-    users: [demoUser],
-    activePlans: {
-      [demoId]: [
-        {
-          id: 'plan_demo_1',
-          planId: 'glow-radiance-bar-soap',
-          rank: 1,
-          productName: 'GLOW Radiance Bar Soap',
-          investAmount: 15000,
-          dailyIncome: 3000,
-          cycleDays: 60,
-          daysClaimed: 2,
-          totalEarned: 6000,
-          activatedAt: threeDaysAgo,
-          lastClaimedAt: oneDayAgo,
-          status: 'Active',
-        },
-        {
-          id: 'plan_demo_2',
-          planId: 'glow-vitamin-c-serum',
-          rank: 2,
-          productName: 'GLOW Vitamin C Serum',
-          investAmount: 30000,
-          dailyIncome: 6000,
-          cycleDays: 60,
-          daysClaimed: 1,
-          totalEarned: 6000,
-          activatedAt: threeDaysAgo,
-          lastClaimedAt: oneDayAgo,
-          status: 'Active',
-        },
-      ],
-    },
+    users: [],
+    activePlans: {},
     transactions: {
-      [demoId]: [
-        {
-          id: 'tx_ug_1',
-          type: 'Welcome Bonus',
-          amount: GLOW_FUNDING_RULES.welcomeBonus,
-          walletAffected: 'Bonus Wallet',
-          method: 'GLOW UGANDA Welcome',
-          reference: 'GLW-REG3000',
-          status: 'Completed',
-          createdAt: fiveDaysAgo,
-          note: `Welcome Bonus (${GLOW_FUNDING_RULES.welcomeBonus.toLocaleString('en-US')} UGX)`,
-        },
-        {
-          id: 'tx_ug_2',
-          type: 'Deposit',
-          amount: 50000,
-          walletAffected: 'Withdrawable Wallet',
-          method: 'MTN Mobile Money',
-          reference: 'DEP-84A219',
-          status: 'Completed',
-          createdAt: threeDaysAgo,
-          note: 'Verified deposit via MTN Mobile Money',
-        },
-        {
-          id: 'tx_ug_3',
-          type: 'Product Activation',
-          amount: -45000,
-          walletAffected: 'Withdrawable Wallet',
-          method: 'GLOW Radiance Bar Soap & Vitamin C Serum',
-          reference: 'PRD-102938',
-          status: 'Completed',
-          createdAt: threeDaysAgo,
-          note: 'Activated GLOW Radiance Bar Soap (15,000) & Vitamin C Serum (30,000)',
-        },
-        {
-          id: 'tx_ug_4',
-          type: 'Daily Income',
-          amount: 9000,
-          walletAffected: 'Withdrawable Wallet',
-          method: '60-Day Product Cycle',
-          reference: 'INC-29C410',
-          status: 'Completed',
-          createdAt: oneDayAgo,
-          note: 'Daily product income credited',
-        },
-        {
-          id: 'tx_ug_5',
-          type: 'Daily Check-in',
-          amount: 200,
-          walletAffected: 'Bonus Wallet',
-          method: 'GLOW UGANDA Check-in',
-          reference: 'CHK-501A88',
-          status: 'Completed',
-          createdAt: oneDayAgo,
-          note: 'Daily check-in reward (+200 UGX · Withdrawable after deposit)',
-        },
-        {
-          id: 'tx_ug_6',
-          type: 'Referral Bonus',
-          amount: 6000,
-          walletAffected: 'Withdrawable Wallet',
-          method: 'Level 1 (20%)',
-          reference: 'REF-901E22',
-          status: 'Completed',
-          createdAt: oneDayAgo,
-          note: '20% commission from Grace Namukasa (GLOW Vitamin C Serum)',
-        },
-      ],
+      [ADMIN_ACCOUNT_ID]: [],
     },
     team: {
-      [demoId]: [
-        {
-          id: 'team_1',
-          fullName: 'Grace Namukasa',
-          phoneMasked: '+256 704•••118',
-          tier: 1,
-          joinedAt: threeDaysAgo,
-          activePlansCount: 1,
-          commissionEarned: 6000,
-        },
-        {
-          id: 'team_2',
-          fullName: 'Daniel Kiggundu',
-          phoneMasked: '+256 782•••904',
-          tier: 2,
-          joinedAt: oneDayAgo,
-          activePlansCount: 1,
-          commissionEarned: 600,
-        },
-      ],
+      [ADMIN_ACCOUNT_ID]: [],
     },
-    tickets: {
-      [demoId]: [
-        {
-          id: 'tkt_ug_1',
-          topic: 'Withdrawals',
-          subject: 'Withdrawal schedule & 15% fee',
-          message: 'Please confirm daily withdrawal hours and processing fee.',
-          status: 'Resolved',
-          createdAt: threeDaysAgo,
-          reply:
-            'GLOW UGANDA withdrawals are available daily from 9am - 9pm starting at 3,000 UGX with a 15% withdrawal fee.',
-        },
-      ],
-    },
+    tickets: {},
+    chats: {},
+    chatLastReadByAdmin: {},
+    chatLastReadByInvestor: {},
   };
 }
 
@@ -407,19 +249,29 @@ function ensureAdminAccount(targetStore: StoreSchema): AdminAccountStore {
 }
 
 function normalizeLoadedStore(parsed: StoreSchema): StoreSchema {
+  parsed.users = parsed.users || [];
+  parsed.activePlans = parsed.activePlans || {};
+  parsed.transactions = parsed.transactions || {};
+  parsed.team = parsed.team || {};
+  parsed.tickets = parsed.tickets || {};
   parsed.chats = parsed.chats || {};
   parsed.chatLastReadByAdmin = parsed.chatLastReadByAdmin || {};
   parsed.chatLastReadByInvestor = parsed.chatLastReadByInvestor || {};
-  ensureAdminAccount(parsed);
-  const demoUser = parsed.users?.find((u) => u.id === 'user_glow_uganda_demo');
-  if (demoUser && !demoUser.boundWithdrawAccount) {
-    demoUser.boundWithdrawAccount = {
-      method: 'MTN Mobile Money',
-      accountNumber: '0772104820',
-      accountName: demoUser.fullName,
-      boundAt: demoUser.createdAt || new Date().toISOString(),
-    };
+
+  // Ensure legacy demo account is removed if present in persisted storage
+  const demoId = 'user_glow_uganda_demo';
+  if (parsed.users.some((u) => u.id === demoId)) {
+    parsed.users = parsed.users.filter((u) => u.id !== demoId);
   }
+  delete parsed.activePlans[demoId];
+  delete parsed.transactions[demoId];
+  delete parsed.team[demoId];
+  delete parsed.tickets[demoId];
+  delete parsed.chats[demoId];
+  delete parsed.chatLastReadByAdmin[demoId];
+  delete parsed.chatLastReadByInvestor[demoId];
+
+  ensureAdminAccount(parsed);
   if (process.env.SESSION_SECRET) {
     parsed.secret = process.env.SESSION_SECRET;
   }
@@ -1520,22 +1372,6 @@ export function createApiApp(options?: {
         return;
       }
 
-      if (method === 'POST' && pathname === '/api/auth/demo') {
-        const demoUser = store.users.find((u) => u.id === 'user_glow_uganda_demo');
-        if (!demoUser) {
-          sendJson(res, 404, { error: 'Demo account unavailable.' });
-          return;
-        }
-        if (demoUser.banned) {
-          sendJson(res, 403, { error: 'This account has been banned by GLOW UGANDA Admin.' });
-          return;
-        }
-        const token = signToken(demoUser.id);
-        setSessionCookie(req, res, token);
-        sendJson(res, 200, { ...buildDashboard(demoUser), token });
-        return;
-      }
-
       if (method === 'POST' && pathname === '/api/auth/logout') {
         clearSessionCookie(res);
         sendJson(res, 200, { ok: true });
@@ -1964,7 +1800,7 @@ export function createApiApp(options?: {
           reference: generateReference('WDR'),
           status: 'Processing',
           createdAt: new Date().toISOString(),
-          note: `Payout to ${bondedDestination} · 15% fee (${fee.toLocaleString('en-US')} UGX) · Net ${netAmount.toLocaleString('en-US')} UGX · Awaiting gateway confirmation`,
+          note: `Exact payout ${netAmount.toLocaleString('en-US')} UGX to ${bondedDestination} (15% fee ${fee.toLocaleString('en-US')} UGX) · Awaiting gateway confirmation`,
           gatewayReference,
           gatewayStatus: 'PENDING_GATEWAY',
           bonusDeducted,
@@ -1996,7 +1832,7 @@ export function createApiApp(options?: {
           tx.gatewayStatus = 'CONFIRMED';
           tx.note = `${tx.note.replace(' · Awaiting gateway confirmation', '')} · Confirmed automatically by ${gw.provider}`;
         } else {
-          tx.note = `Payout to ${bondedDestination} · 15% fee (${fee.toLocaleString('en-US')} UGX) · Net ${netAmount.toLocaleString('en-US')} UGX · Awaiting ${gw.provider} confirmation`;
+          tx.note = `Exact payout ${netAmount.toLocaleString('en-US')} UGX to ${bondedDestination} (15% fee ${fee.toLocaleString('en-US')} UGX) · Awaiting ${gw.provider} confirmation`;
         }
 
         store.transactions[user.id] = store.transactions[user.id] || [];
@@ -2254,10 +2090,18 @@ export function createApiApp(options?: {
           if (gwIdCandidate && !targetTx.gatewayTxId) {
             targetTx.gatewayTxId = gwIdCandidate;
           }
+          const expectedWithdrawNet = targetTx.netAmount ?? Math.abs(targetTx.amount);
+          const webhookWithdrawAmountOk =
+            webhookAmount === undefined ||
+            (Number.isFinite(webhookAmount) && webhookAmount >= expectedWithdrawNet);
           const verified = await verifyGatewayWithdraw(targetTx);
           const confirmed = verified.configured
-            ? verified.outcome === 'confirmed' || (verified.outcome === 'pending' && isSuccessHint)
-            : isSuccessHint;
+            ? verified.outcome === 'confirmed' ||
+              (verified.outcome === 'pending' &&
+                isSuccessHint &&
+                webhookCurrencyOk &&
+                webhookWithdrawAmountOk)
+            : isSuccessHint && webhookCurrencyOk && webhookWithdrawAmountOk;
           const failed = verified.configured ? verified.outcome === 'failed' : isFailHint;
 
           if (confirmed) {
@@ -2803,7 +2647,6 @@ export function createApiApp(options?: {
 
       if (method === 'POST' && pathname === '/api/admin/reset-website') {
         if (!authenticateAdmin(req, res)) return;
-        const { clearDemoAccount } = body;
         const oldUsers = [...(store.users || [])];
         for (const u of oldUsers) {
           disconnectInvestorSockets(u.id);
@@ -2813,16 +2656,6 @@ export function createApiApp(options?: {
         fresh.secret = process.env.SESSION_SECRET || store.secret || fresh.secret;
         if (store.adminCredential) {
           fresh.adminCredential = store.adminCredential;
-        }
-        if (clearDemoAccount === true) {
-          fresh.users = [];
-          fresh.activePlans = {};
-          fresh.transactions = { [ADMIN_ACCOUNT_ID]: [] };
-          fresh.team = { [ADMIN_ACCOUNT_ID]: [] };
-          fresh.tickets = {};
-          fresh.chats = {};
-          fresh.chatLastReadByAdmin = {};
-          fresh.chatLastReadByInvestor = {};
         }
         ensureAdminAccount(fresh);
         applyStoreInPlace(fresh);

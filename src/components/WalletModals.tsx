@@ -481,12 +481,12 @@ export const DepositModal: React.FC<{
 
           <div className="pt-3 border-t border-[#F2DADA] space-y-1.5 text-xs sm:text-sm">
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Wallet Credit Amount</span>
+              <span className="text-[#6E5656]">Exact Wallet Credit</span>
               <span className="tabular-nums text-[#15803D]">{formatUGX(numericDeposit)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#6E5656]">
-                Gateway Service Fee ({GLOW_FUNDING_RULES.depositFeePercent}%)
+                Deposit Service Fee ({GLOW_FUNDING_RULES.depositFeePercent}% · Paid by investor)
               </span>
               <span className="tabular-nums text-[#1A1111]">+{formatUGX(depositServiceFee)}</span>
             </div>
@@ -786,11 +786,19 @@ export const WithdrawModal: React.FC<{
               </div>
             )}
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Requested</span>
+              <span className="text-[#6E5656]">Requested Amount</span>
               <span className="text-[#1A1111] tabular-nums">{formatUGX(gross)}</span>
             </div>
+            {typeof pendingTx.fee === 'number' && pendingTx.fee > 0 && (
+              <div className="flex justify-between">
+                <span className="text-[#6E5656]">
+                  Withdraw Fee ({GLOW_FUNDING_RULES.withdrawalFeePercent}%)
+                </span>
+                <span className="text-[#DC2626] tabular-nums">-{formatUGX(pendingTx.fee)}</span>
+              </div>
+            )}
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Net Payout</span>
+              <span className="text-[#6E5656]">Exact Payout Sent</span>
               <span className="text-[#15803D] tabular-nums">{formatUGX(payoutNet)}</span>
             </div>
             <div className="flex justify-between">
@@ -909,7 +917,7 @@ export const WithdrawModal: React.FC<{
           <div className="rounded-xl border border-[#F2DADA] bg-[#FFF8F8] px-4 py-3.5 text-sm text-[#991B1B] space-y-3">
             <p className="leading-relaxed">
               Withdraw is inactive on this account. Have at least one active VIP product plan
-              (starting from 15,000 UGX) to unlock withdrawals.
+              (starting from 10,000 UGX) to unlock withdrawals.
             </p>
             <div className="flex flex-wrap gap-2.5">
               {user.withdrawableWallet >= GLOW_FUNDING_RULES.minDeposit && onGoToPlans ? (
@@ -973,7 +981,7 @@ export const WithdrawModal: React.FC<{
             <span className="tabular-nums text-[#DC2626]">-{formatUGX(feeAmount)}</span>
           </div>
           <div className="flex justify-between pt-2 border-t border-[#F2DADA] text-base">
-            <span className="text-[#1A1111]">Net Payout Received</span>
+            <span className="text-[#1A1111]">Exact Payout Received</span>
             <span className="tabular-nums text-[#15803D]">{formatUGX(netPayout)}</span>
           </div>
         </div>
@@ -1031,7 +1039,7 @@ export const WithdrawModal: React.FC<{
                 ? 'Bond Withdraw Account in Mine First'
                 : loading
                   ? 'Submitting Withdrawal...'
-                  : `Confirm Withdrawal (${formatUGX(netPayout)} net)`}
+                  : `Confirm Withdrawal (Receive ${formatUGX(netPayout)})`}
         </button>
       </form>
     </ModalContainer>
@@ -1193,6 +1201,18 @@ export const PaymentHistoryModal: React.FC<{
                       {positive ? '+' : '-'}
                       {formatUGX(Math.abs(tx.amount))}
                     </p>
+                    {tx.type === 'Withdrawal' && typeof tx.netAmount === 'number' && (
+                      <p className="text-[11px] text-[#15803D] mt-0.5 tabular-nums">
+                        Net sent: {formatUGX(tx.netAmount)}
+                      </p>
+                    )}
+                    {tx.type === 'Deposit' &&
+                      typeof tx.chargedAmount === 'number' &&
+                      tx.chargedAmount > tx.amount && (
+                        <p className="text-[11px] text-[#6E5656] mt-0.5 tabular-nums">
+                          Paid: {formatUGX(tx.chargedAmount)}
+                        </p>
+                      )}
                     <p className="text-[11px] text-[#6E5656] mt-0.5 tabular-nums">
                       {new Date(tx.createdAt).toLocaleDateString()}
                     </p>

@@ -70,19 +70,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
     }
   };
 
-  const handleDemoSignIn = async () => {
-    setError(null);
-    setLoading(true);
-    try {
-      const state = await glowApi.loginDemo();
-      onAuthenticated(state);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Demo login failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   if (showWelcome) {
     return (
       <WelcomeView
@@ -126,14 +113,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
           <span className="hidden sm:inline text-xs text-[#6E5656] whitespace-nowrap shrink-0">
             Premium Beauty &amp; Skincare
           </span>
-          <button
-            type="button"
-            onClick={handleDemoSignIn}
-            disabled={loading}
-            className="text-xs text-[#991B1B] hover:underline whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] flex items-center"
-          >
-            Demo Access
-          </button>
         </div>
       </header>
 
@@ -327,7 +306,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                       value={referralCode}
                       maxLength={16}
                       onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-                      placeholder="Optional referral code (e.g. GLW842)"
+                      placeholder="Optional referral code (e.g. GLW123)"
                       className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm tabular-nums tracking-wide text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
                     />
                   </div>
@@ -358,15 +337,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                 className="px-5 min-h-[44px] rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] transition-colors cursor-pointer"
               >
                 {mode === 'register' ? 'Back to sign in' : 'Create new account'}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDemoSignIn}
-                disabled={loading}
-                className="text-xs text-[#6E5656] hover:text-[#991B1B] transition-colors py-1.5 cursor-pointer"
-              >
-                Preview instant demo account (+256 772 104 820)
               </button>
             </div>
           </div>

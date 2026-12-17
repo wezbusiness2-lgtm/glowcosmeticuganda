@@ -399,8 +399,11 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                       </span>{' '}
                       prompt for{' '}
                       <span className="text-[#991B1B] tabular-nums">
-                        {formatUGX(activePendingDeposit.amount)}
+                        {formatUGX(activePendingDeposit.chargedAmount ?? activePendingDeposit.amount)}
                       </span>{' '}
+                      {activePendingDeposit.fee
+                        ? `(credits ${formatUGX(activePendingDeposit.amount)} to wallet) `
+                        : ''}
                       was sent
                       {activePendingDeposit.phoneNumber
                         ? ` to ${activePendingDeposit.phoneNumber}`
@@ -501,6 +504,18 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                         <p className="text-sm text-[#1A1111] tabular-nums">
                           {formatUGX(Math.abs(req.amount))}
                         </p>
+                        {req.type === 'Withdrawal' && typeof req.netAmount === 'number' && (
+                          <p className="text-[11px] text-[#15803D] tabular-nums">
+                            Net: {formatUGX(req.netAmount)}
+                          </p>
+                        )}
+                        {req.type === 'Deposit' &&
+                          typeof req.chargedAmount === 'number' &&
+                          req.chargedAmount > req.amount && (
+                            <p className="text-[11px] text-[#6E5656] tabular-nums">
+                              Paid: {formatUGX(req.chargedAmount)}
+                            </p>
+                          )}
                         <p
                           className={`text-xs mt-0.5 ${
                             isFailed
@@ -561,7 +576,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                   GLOW UGANDA products
                 </p>
                 <p className="text-xs sm:text-sm text-[#6E5656] mt-0.5">
-                  Open Product page for skincare plans (15k - 2M UGX) &amp; midnight daily returns.
+                  Open Product page for skincare plans (10k - 2M UGX) &amp; midnight daily returns.
                 </p>
               </div>
             </div>

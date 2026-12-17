@@ -532,7 +532,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               const adminInviteLink =
                 typeof window !== 'undefined'
                   ? `${window.location.origin}/?ref=${adminRef.referralCode}`
-                  : `https://glow-uganda.app/?ref=${adminRef.referralCode}`;
+                  : `https://glowbeauty-cosmetic-ugandxyz.online/?ref=${adminRef.referralCode}`;
               const levels = [
                 { tier: 1 as const, label: 'Level 1 (Direct)', desc: 'Members who joined with Admin invite link', percent: 20 },
                 { tier: 2 as const, label: 'Level 2', desc: 'Members invited by Admin Level 1 partners', percent: 2 },

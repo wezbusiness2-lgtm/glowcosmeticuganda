@@ -20,9 +20,17 @@ export interface GatewayInitiateResult {
 }
 
 interface ObpayConfig {
+  env: string;
   apiKey: string;
   apiSecret: string | null;
+  publicKey: string | null;
+  merchantId: string | null;
+  accountId: string | null;
   webhookSecret: string | null;
+  depositWebhookSecret: string | null;
+  payoutWebhookSecret: string | null;
+  depositCallbackUrl: string | null;
+  payoutCallbackUrl: string | null;
   baseUrl: string;
   collectUrl: string | null;
   payoutUrl: string | null;
@@ -64,9 +72,9 @@ function isAllowedGatewayHttpsUrl(rawUrl: string): boolean {
 }
 
 function getObpayConfig(): ObpayConfig | null {
-  const apiKey = process.env.OBPAY_API_KEY?.trim();
+  const apiKey = process.env.OBPAY_API_KEY?.trim() || process.env.OBPAY_PUBLIC_KEY?.trim();
   const apiSecret =
-    (process.env.OBPAY_SECRET_KEY || process.env.OBPAY_API_SECRET)?.trim() || null;
+    (process.env.OBPAY_API_SECRET || process.env.OBPAY_SECRET_KEY)?.trim() || null;
   if (!apiKey || apiKey.length < 6) {
     return null;
   }
@@ -80,6 +88,8 @@ function getObpayConfig(): ObpayConfig | null {
   const collectUrl = process.env.OBPAY_COLLECT_URL?.trim() || null;
   const payoutUrl = process.env.OBPAY_PAYOUT_URL?.trim() || null;
   const verifyUrl = process.env.OBPAY_VERIFY_URL?.trim() || null;
+  const depositCallbackUrl = process.env.OBPAY_DEPOSIT_CALLBACK_URL?.trim() || null;
+  const payoutCallbackUrl = process.env.OBPAY_PAYOUT_CALLBACK_URL?.trim() || null;
 
   if (collectUrl && !isAllowedGatewayHttpsUrl(collectUrl)) return null;
   if (payoutUrl && !isAllowedGatewayHttpsUrl(payoutUrl)) return null;
@@ -89,9 +99,23 @@ function getObpayConfig(): ObpayConfig | null {
     process.env.OBPAY_AUTH_TYPE?.trim().toLowerCase() === 'basic' ? 'basic' : 'bearer';
 
   return {
+    env: process.env.OBPAY_ENV?.trim() || 'live',
     apiKey,
     apiSecret,
+    publicKey: process.env.OBPAY_PUBLIC_KEY?.trim() || null,
+    merchantId: process.env.OBPAY_MERCHANT_ID?.trim() || null,
+    accountId: process.env.OBPAY_ACCOUNT_ID?.trim() || null,
     webhookSecret: process.env.OBPAY_WEBHOOK_SECRET?.trim() || null,
+    depositWebhookSecret: process.env.OBPAY_DEPOSIT_WEBHOOK_SECRET?.trim() || null,
+    payoutWebhookSecret: process.env.OBPAY_PAYOUT_WEBHOOK_SECRET?.trim() || null,
+    depositCallbackUrl:
+      depositCallbackUrl && isAllowedGatewayHttpsUrl(depositCallbackUrl)
+        ? depositCallbackUrl
+        : null,
+    payoutCallbackUrl:
+      payoutCallbackUrl && isAllowedGatewayHttpsUrl(payoutCallbackUrl)
+        ? payoutCallbackUrl
+        : null,
     baseUrl: normalizedBaseUrl,
     collectUrl,
     payoutUrl,
@@ -105,6 +129,13 @@ function getObpayHeaders(cfg: ObpayConfig): Record<string, string> {
     Accept: 'application/json',
     'Content-Type': 'application/json',
   };
+
+  if (cfg.merchantId) {
+    headers['X-Merchant-Id'] = cfg.merchantId;
+  }
+  if (cfg.publicKey) {
+    headers['X-Public-Key'] = cfg.publicKey;
+  }
 
   if (cfg.authType === 'basic' && cfg.apiSecret) {
     headers.Authorization = `Basic ${Buffer.from(`${cfg.apiKey}:${cfg.apiSecret}`).toString('base64')}`;
@@ -417,9 +448,10 @@ export async function initiateGatewayDeposit(params: {
   if (obpay) {
     const gwReference = params.tx.gatewayReference || crypto.randomUUID();
     const callbackUrl =
-      params.callbackUrl && isAllowedGatewayHttpsUrl(params.callbackUrl)
+      obpay.depositCallbackUrl ||
+      (params.callbackUrl && isAllowedGatewayHttpsUrl(params.callbackUrl)
         ? params.callbackUrl
-        : undefined;
+        : undefined);
     const collectEndpoints = obpay.collectUrl
       ? [obpay.collectUrl]
       : [
@@ -444,6 +476,9 @@ export async function initiateGatewayDeposit(params: {
             reference: gwReference,
             description: `GLOW UGANDA Deposit ${params.tx.reference}`,
             customer_name: params.fullName,
+            environment: obpay.env,
+            ...(obpay.merchantId ? { merchant_id: obpay.merchantId } : {}),
+            ...(obpay.accountId ? { account_id: obpay.accountId } : {}),
             ...(callbackUrl ? { callback_url: callbackUrl, webhook_url: callbackUrl } : {}),
           }),
         });
@@ -1090,9 +1125,10 @@ export async function initiateGatewayWithdraw(params: {
 
     const gwReference = params.tx.gatewayReference || crypto.randomUUID();
     const callbackUrl =
-      params.callbackUrl && isAllowedGatewayHttpsUrl(params.callbackUrl)
+      obpay.payoutCallbackUrl ||
+      (params.callbackUrl && isAllowedGatewayHttpsUrl(params.callbackUrl)
         ? params.callbackUrl
-        : undefined;
+        : undefined);
     const network = params.bondedAccount.method.includes('Airtel') ? 'AIRTEL' : 'MTN';
     const intlPhone = toUganda256(params.bondedAccount.accountNumber);
     const plusPhone = toUgandaPlus256(params.bondedAccount.accountNumber);
@@ -1123,6 +1159,9 @@ export async function initiateGatewayWithdraw(params: {
             network,
             reference: gwReference,
             description: `GLOW UGANDA Payout ${params.tx.reference}`,
+            environment: obpay.env,
+            ...(obpay.merchantId ? { merchant_id: obpay.merchantId } : {}),
+            ...(obpay.accountId ? { account_id: obpay.accountId } : {}),
             ...(callbackUrl ? { callback_url: callbackUrl, webhook_url: callbackUrl } : {}),
           }),
         });
@@ -1685,24 +1724,36 @@ export function verifyGatewayWebhookRequest(params: {
   headers: Record<string, string | string[] | undefined>;
   rawBody: string;
 }): { configured: boolean; valid: boolean } {
+  const obpayCfg = getObpayConfig();
   const obpayWebhookSecret =
-    getObpayConfig()?.webhookSecret || process.env.OBPAY_WEBHOOK_SECRET?.trim() || null;
+    obpayCfg?.webhookSecret || process.env.OBPAY_WEBHOOK_SECRET?.trim() || null;
+  const obpayDepositSecret =
+    obpayCfg?.depositWebhookSecret || process.env.OBPAY_DEPOSIT_WEBHOOK_SECRET?.trim() || null;
+  const obpayPayoutSecret =
+    obpayCfg?.payoutWebhookSecret || process.env.OBPAY_PAYOUT_WEBHOOK_SECRET?.trim() || null;
+  const obpaySecrets = [obpayWebhookSecret, obpayDepositSecret, obpayPayoutSecret].filter(
+    (s): s is string => Boolean(s)
+  );
   const marzWebhookSecret =
     getMarzConfig()?.webhookSecret || process.env.MARZPAY_WEBHOOK_SECRET?.trim() || null;
   const flwHash = getFlwWebhookHash();
   const customSecret = getCustomGatewayConfig().webhookSecret;
 
-  if (!obpayWebhookSecret && !marzWebhookSecret && !flwHash && !customSecret) {
+  if (obpaySecrets.length === 0 && !marzWebhookSecret && !flwHash && !customSecret) {
     return { configured: false, valid: false };
   }
 
-  const obpaySecret = obpayWebhookSecret || customSecret;
-  if (
-    verifyHmacOrSecret(params.headers['x-obpay-signature'], obpaySecret, params.rawBody) ||
-    verifyHmacOrSecret(params.headers['x-signature'], obpaySecret, params.rawBody) ||
-    verifyHmacOrSecret(params.headers['x-webhook-signature'], obpaySecret, params.rawBody)
-  ) {
-    return { configured: true, valid: true };
+  const obpayCandidates = customSecret ? [...obpaySecrets, customSecret] : obpaySecrets;
+  for (const secret of obpayCandidates) {
+    if (
+      verifyHmacOrSecret(params.headers['x-obpay-signature'], secret, params.rawBody) ||
+      verifyHmacOrSecret(params.headers['x-signature'], secret, params.rawBody) ||
+      verifyHmacOrSecret(params.headers['x-webhook-signature'], secret, params.rawBody) ||
+      verifyHmacOrSecret(params.headers['x-webhook-secret'], secret, params.rawBody) ||
+      verifyHmacOrSecret(params.headers['x-gateway-signature'], secret, params.rawBody)
+    ) {
+      return { configured: true, valid: true };
+    }
   }
 
   const effectiveMarzSecret = marzWebhookSecret || customSecret;
@@ -1718,16 +1769,15 @@ export function verifyGatewayWebhookRequest(params: {
 
   const secretHeader = params.headers['x-webhook-secret'];
   const secretCandidate = Array.isArray(secretHeader) ? secretHeader[0] : secretHeader;
-  const sharedSecret = obpayWebhookSecret || customSecret;
   if (
-    sharedSecret &&
+    customSecret &&
     typeof secretCandidate === 'string' &&
-    safeEqualStrings(secretCandidate, sharedSecret)
+    safeEqualStrings(secretCandidate, customSecret)
   ) {
     return { configured: true, valid: true };
   }
 
-  if (verifyHmacOrSecret(params.headers['x-gateway-signature'], sharedSecret, params.rawBody)) {
+  if (verifyHmacOrSecret(params.headers['x-gateway-signature'], customSecret, params.rawBody)) {
     return { configured: true, valid: true };
   }
 

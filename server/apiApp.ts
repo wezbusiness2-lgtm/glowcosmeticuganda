@@ -162,6 +162,9 @@ function resolvePublicWebhookUrl(req: IncomingMessage): string | undefined {
       return `${parsedReq.origin}/api/payments/gateway/webhook`;
     }
   }
+  if (IS_SERVERLESS) {
+    return 'https://glowbeauty-cosmetic-ugandxyz.online/api/payments/gateway/webhook';
+  }
   return undefined;
 }
 
@@ -1931,7 +1934,13 @@ export function createApiApp(options?: {
       }
 
       // Gateway Webhook
-      if (method === 'POST' && pathname === '/api/payments/gateway/webhook') {
+      if (
+        method === 'POST' &&
+        (pathname === '/api/payments/gateway/webhook' ||
+          pathname === '/api/payments/obpay/webhook' ||
+          pathname === '/api/payments/obpay/deposit/webhook' ||
+          pathname === '/api/payments/obpay/payout/webhook')
+      ) {
         const sigCheck = verifyGatewayWebhookRequest({
           headers: req.headers,
           rawBody: rawBody || JSON.stringify(body),

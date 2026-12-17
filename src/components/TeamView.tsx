@@ -27,7 +27,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
   const inviteLink =
     typeof window !== 'undefined'
       ? `${window.location.origin}/?ref=${user.referralCode}`
-      : `https://glow-uganda.app/?ref=${user.referralCode}`;
+      : `https://glowbeauty-cosmetic-ugandxyz.online/?ref=${user.referralCode}`;
 
   const handleCopy = async (text: string, type: 'code' | 'link') => {
     try {

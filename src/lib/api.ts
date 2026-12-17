@@ -68,7 +68,8 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
 }
 
 export interface RegisterPayload {
-  fullName: string;
+  username: string;
+  fullName?: string;
   email?: string;
   countryCode: string;
   phone: string;
@@ -103,7 +104,7 @@ export const glowApi = {
     apiRequest<UserDashboardState>('/api/checkin', {
       method: 'POST',
     }),
-  updateProfile: (payload: { fullName: string; email: string }) =>
+  updateProfile: (payload: { username?: string; fullName?: string; email: string }) =>
     apiRequest<UserDashboardState>('/api/profile', {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -121,8 +122,8 @@ export const glowApi = {
     amount: number;
     method: 'MTN MoMo' | 'Airtel Money';
     phoneNumber: string;
-    fullName: string;
-    collectionEmail?: string;
+    username: string;
+    fullName?: string;
   }) =>
     apiRequest<
       UserDashboardState & {

@@ -19,6 +19,17 @@ export interface GatewayInitiateResult {
   message: string;
 }
 
+interface ObpayConfig {
+  apiKey: string;
+  apiSecret: string | null;
+  webhookSecret: string | null;
+  baseUrl: string;
+  collectUrl: string | null;
+  payoutUrl: string | null;
+  verifyUrl: string | null;
+  authType: 'bearer' | 'basic';
+}
+
 interface MarzConfig {
   apiKey: string;
   apiSecret: string | null;
@@ -52,13 +63,73 @@ function isAllowedGatewayHttpsUrl(rawUrl: string): boolean {
   return true;
 }
 
+function getObpayConfig(): ObpayConfig | null {
+  const apiKey = process.env.OBPAY_API_KEY?.trim();
+  const apiSecret =
+    (process.env.OBPAY_SECRET_KEY || process.env.OBPAY_API_SECRET)?.trim() || null;
+  if (!apiKey || apiKey.length < 6) {
+    return null;
+  }
+
+  const rawBaseUrl = process.env.OBPAY_BASE_URL?.trim() || 'https://api.obpay.online/api/v1';
+  const normalizedBaseUrl = rawBaseUrl.replace(/\/+$/, '');
+  if (!isAllowedGatewayHttpsUrl(normalizedBaseUrl)) {
+    return null;
+  }
+
+  const collectUrl = process.env.OBPAY_COLLECT_URL?.trim() || null;
+  const payoutUrl = process.env.OBPAY_PAYOUT_URL?.trim() || null;
+  const verifyUrl = process.env.OBPAY_VERIFY_URL?.trim() || null;
+
+  if (collectUrl && !isAllowedGatewayHttpsUrl(collectUrl)) return null;
+  if (payoutUrl && !isAllowedGatewayHttpsUrl(payoutUrl)) return null;
+  if (verifyUrl && !isAllowedGatewayHttpsUrl(verifyUrl)) return null;
+
+  const authType =
+    process.env.OBPAY_AUTH_TYPE?.trim().toLowerCase() === 'basic' ? 'basic' : 'bearer';
+
+  return {
+    apiKey,
+    apiSecret,
+    webhookSecret: process.env.OBPAY_WEBHOOK_SECRET?.trim() || null,
+    baseUrl: normalizedBaseUrl,
+    collectUrl,
+    payoutUrl,
+    verifyUrl,
+    authType,
+  };
+}
+
+function getObpayHeaders(cfg: ObpayConfig): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  };
+
+  if (cfg.authType === 'basic' && cfg.apiSecret) {
+    headers.Authorization = `Basic ${Buffer.from(`${cfg.apiKey}:${cfg.apiSecret}`).toString('base64')}`;
+    return headers;
+  }
+
+  if (/^(Bearer|Basic)\s+/i.test(cfg.apiKey)) {
+    headers.Authorization = cfg.apiKey;
+  } else {
+    headers.Authorization = `Bearer ${cfg.apiSecret || cfg.apiKey}`;
+    headers['X-API-Key'] = cfg.apiKey;
+    if (cfg.apiSecret) {
+      headers['X-API-Secret'] = cfg.apiSecret;
+    }
+  }
+
+  return headers;
+}
+
 function getMarzConfig(): MarzConfig | null {
   const apiKey = process.env.MARZPAY_API_KEY?.trim();
   const apiSecret = process.env.MARZPAY_API_SECRET?.trim() || null;
   if (!apiKey || apiKey.length < 6) {
     return null;
   }
-  // Standard MarzPay uses API Key + API Secret for Basic Auth; also support pre-encoded Basic/Bearer if provided in MARZPAY_API_KEY
   if (!apiSecret && !/^Basic\s+/i.test(apiKey) && !apiKey.includes(':') && apiKey.length < 12) {
     return null;
   }
@@ -136,7 +207,8 @@ function extractGatewayAmount(rawAmount: unknown): number | undefined {
     return Number.isFinite(parsed) ? parsed : undefined;
   }
   if (rawAmount && typeof rawAmount === 'object') {
-    const rawVal = (rawAmount as { raw?: unknown; value?: unknown; amount?: unknown }).raw ??
+    const rawVal =
+      (rawAmount as { raw?: unknown; value?: unknown; amount?: unknown }).raw ??
       (rawAmount as { value?: unknown }).value ??
       (rawAmount as { amount?: unknown }).amount;
     return extractGatewayAmount(rawVal);
@@ -157,7 +229,7 @@ function extractGatewayCurrency(rawAmount: unknown, fallbackCurrency?: unknown):
   return undefined;
 }
 
-function extractMarzErrorMessage(payload: unknown, fallback: string): string {
+function extractGatewayErrorMessage(payload: unknown, fallback: string): string {
   if (!payload || typeof payload !== 'object') return fallback;
   const obj = payload as {
     message?: unknown;
@@ -176,12 +248,155 @@ function extractMarzErrorMessage(payload: unknown, fallback: string): string {
 }
 
 export function isPaymentGatewayConfigured(): boolean {
+  const obpay = getObpayConfig();
   const marz = getMarzConfig();
   const flw = getFlwSecret();
   const custom = getCustomGatewayConfig();
   return Boolean(
-    marz || flw || (custom.apiKey && (custom.collectUrl || custom.verifyUrl || custom.payoutUrl))
+    obpay ||
+      marz ||
+      flw ||
+      (custom.apiKey && (custom.collectUrl || custom.verifyUrl || custom.payoutUrl))
   );
+}
+
+interface ObpayTxNode {
+  uuid?: string;
+  id?: string | number;
+  transaction_id?: string | number;
+  transactionId?: string | number;
+  reference?: string;
+  tx_ref?: string;
+  status?: string;
+  amount?: unknown;
+  currency?: string;
+}
+
+interface ObpayEnvelope {
+  status?: string | boolean;
+  success?: boolean;
+  message?: string;
+  error?: string;
+  errors?: Record<string, unknown>;
+  id?: string | number;
+  uuid?: string;
+  transaction_id?: string | number;
+  transactionId?: string | number;
+  transaction?: ObpayTxNode;
+  data?: ObpayTxNode & {
+    transaction?: ObpayTxNode;
+    transactions?: ObpayTxNode[];
+  };
+}
+
+function extractObpayTxNode(payload: ObpayEnvelope): ObpayTxNode | undefined {
+  return payload.transaction ?? payload.data?.transaction ?? payload.data;
+}
+
+function extractObpayTxId(payload: ObpayEnvelope, node?: ObpayTxNode): string | undefined {
+  const raw =
+    node?.uuid ??
+    node?.id ??
+    node?.transaction_id ??
+    node?.transactionId ??
+    payload.uuid ??
+    payload.id ??
+    payload.transaction_id ??
+    payload.transactionId;
+  return raw !== undefined && raw !== null && String(raw).trim() ? String(raw).trim() : undefined;
+}
+
+function isConfirmedStatus(s: string): boolean {
+  return s === 'completed' || s === 'successful' || s === 'approved' || s === 'paid';
+}
+
+function isFailedStatus(s: string): boolean {
+  return (
+    s === 'failed' ||
+    s === 'cancelled' ||
+    s === 'canceled' ||
+    s === 'rejected' ||
+    s === 'expired' ||
+    s === 'reversed' ||
+    s === 'declined'
+  );
+}
+
+async function fetchObpayTransaction(
+  obpay: ObpayConfig,
+  tx: WalletTransaction,
+  fallbackPath: 'collect' | 'disburse'
+): Promise<{
+  ok: boolean;
+  uuid?: string;
+  status: string;
+  amount?: number;
+  currency?: string;
+  message?: string;
+} | null> {
+  const headers = getObpayHeaders(obpay);
+  const endpoints: string[] = [];
+
+  if (obpay.verifyUrl) {
+    const target = new URL(obpay.verifyUrl);
+    if (tx.gatewayReference) target.searchParams.set('reference', tx.gatewayReference);
+    else target.searchParams.set('reference', tx.reference);
+    if (tx.gatewayTxId) target.searchParams.set('transactionId', tx.gatewayTxId);
+    endpoints.push(target.toString());
+  } else {
+    if (tx.gatewayTxId) {
+      endpoints.push(`${obpay.baseUrl}/transactions/${encodeURIComponent(tx.gatewayTxId)}`);
+      endpoints.push(`${obpay.baseUrl}/${fallbackPath}/${encodeURIComponent(tx.gatewayTxId)}`);
+    }
+    if (tx.gatewayReference) {
+      endpoints.push(
+        `${obpay.baseUrl}/transactions?reference=${encodeURIComponent(tx.gatewayReference)}`
+      );
+      endpoints.push(`${obpay.baseUrl}/transactions/${encodeURIComponent(tx.gatewayReference)}`);
+    }
+    endpoints.push(`${obpay.baseUrl}/transactions?reference=${encodeURIComponent(tx.reference)}`);
+  }
+
+  for (const endpoint of endpoints) {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      headers,
+    });
+    if (res.status === 404 || res.status === 405) {
+      continue;
+    }
+
+    const payload = (await res.json().catch(() => ({}))) as ObpayEnvelope;
+    const listMatch = Array.isArray(payload.data?.transactions)
+      ? payload.data?.transactions.find(
+          (item) =>
+            (tx.gatewayTxId &&
+              (item.uuid === tx.gatewayTxId ||
+                String(item.id ?? '') === tx.gatewayTxId ||
+                String(item.transaction_id ?? '') === tx.gatewayTxId)) ||
+            (tx.gatewayReference &&
+              (item.reference === tx.gatewayReference || item.tx_ref === tx.gatewayReference)) ||
+            item.reference === tx.reference ||
+            item.tx_ref === tx.reference
+        )
+      : undefined;
+
+    const node = payload.data?.transaction ?? payload.transaction ?? listMatch ?? payload.data;
+    const txStatus = String(node?.status || '').toLowerCase();
+    const wrapperFailed =
+      payload.success === false || String(payload.status || '').toLowerCase() === 'error';
+
+    return {
+      ok: res.ok && !wrapperFailed,
+      uuid: extractObpayTxId(payload, node) ?? tx.gatewayTxId,
+      status: txStatus,
+      amount: extractGatewayAmount(node?.amount),
+      currency: extractGatewayCurrency(node?.amount, node?.currency),
+      message: typeof payload.message === 'string' ? payload.message : undefined,
+    };
+  }
+
+  return null;
 }
 
 export async function initiateGatewayDeposit(params: {
@@ -191,12 +406,122 @@ export async function initiateGatewayDeposit(params: {
   fullName: string;
   callbackUrl?: string;
 }): Promise<GatewayInitiateResult> {
+  const obpay = getObpayConfig();
   const marz = getMarzConfig();
   const intlPhone = toUganda256(params.phoneNumber);
   const plusPhone = toUgandaPlus256(params.phoneNumber);
   const network = params.tx.method.includes('Airtel') ? 'AIRTEL' : 'MTN';
 
   const chargeAmount = params.tx.chargedAmount ?? params.tx.amount;
+
+  if (obpay) {
+    const gwReference = params.tx.gatewayReference || crypto.randomUUID();
+    const callbackUrl =
+      params.callbackUrl && isAllowedGatewayHttpsUrl(params.callbackUrl)
+        ? params.callbackUrl
+        : undefined;
+    const collectEndpoints = obpay.collectUrl
+      ? [obpay.collectUrl]
+      : [
+          `${obpay.baseUrl}/collect`,
+          `${obpay.baseUrl}/collections`,
+          `${obpay.baseUrl}/deposit`,
+          `${obpay.baseUrl}/collect-money`,
+        ];
+
+    try {
+      let res: Response | null = null;
+      for (const endpoint of collectEndpoints) {
+        const attempt = await fetch(endpoint, {
+          method: 'POST',
+          headers: getObpayHeaders(obpay),
+          body: JSON.stringify({
+            amount: chargeAmount,
+            currency: 'UGX',
+            phone_number: intlPhone,
+            phone: plusPhone,
+            network,
+            reference: gwReference,
+            description: `GLOW UGANDA Deposit ${params.tx.reference}`,
+            customer_name: params.fullName,
+            ...(callbackUrl ? { callback_url: callbackUrl, webhook_url: callbackUrl } : {}),
+          }),
+        });
+        res = attempt;
+        if (attempt.status !== 404 && attempt.status !== 405) {
+          break;
+        }
+      }
+
+      if (!res) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'OBPay',
+          gatewayReference: gwReference,
+          message: 'OBPay collection endpoint could not be reached.',
+        };
+      }
+
+      const data = (await res.json().catch(() => ({}))) as ObpayEnvelope;
+      const wrapperError =
+        data.success === false || String(data.status || '').toLowerCase() === 'error';
+
+      if (!res.ok || wrapperError) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'OBPay',
+          gatewayReference: gwReference,
+          message: extractGatewayErrorMessage(
+            data,
+            'OBPay could not send the mobile money PIN prompt.'
+          ),
+        };
+      }
+
+      const txNode = extractObpayTxNode(data);
+      const gwTxId = extractObpayTxId(data, txNode);
+      const gwStatus = String(txNode?.status || '').toLowerCase();
+
+      if (isFailedStatus(gwStatus)) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'OBPay',
+          gatewayTxId: gwTxId,
+          gatewayReference: gwReference,
+          immediateStatus: 'failed',
+          message: extractGatewayErrorMessage(
+            data,
+            'OBPay declined the mobile money deposit request.'
+          ),
+        };
+      }
+
+      const immediateConfirmed = isConfirmedStatus(gwStatus);
+
+      return {
+        configured: true,
+        accepted: true,
+        provider: 'OBPay',
+        gatewayTxId: gwTxId,
+        gatewayReference: gwReference,
+        immediateStatus: immediateConfirmed ? 'confirmed' : 'pending',
+        message: immediateConfirmed
+          ? 'Mobile money deposit confirmed automatically by OBPay.'
+          : 'Mobile money PIN prompt sent automatically by OBPay.',
+      };
+    } catch {
+      return {
+        configured: true,
+        accepted: false,
+        provider: 'OBPay',
+        gatewayReference: gwReference,
+        message: 'Unable to reach OBPay payment gateway.',
+      };
+    }
+  }
 
   if (marz) {
     const gwReference = params.tx.gatewayReference || crypto.randomUUID();
@@ -221,17 +546,7 @@ export async function initiateGatewayDeposit(params: {
           ...(callbackUrl ? { callback_url: callbackUrl } : {}),
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        status?: string;
-        message?: string;
-        error?: string;
-        errors?: Record<string, unknown>;
-        data?: {
-          uuid?: string;
-          status?: string;
-          transaction?: { uuid?: string; reference?: string; status?: string };
-        };
-      };
+      const data = (await res.json().catch(() => ({}))) as ObpayEnvelope;
 
       if (!res.ok || String(data.status || '').toLowerCase() === 'error') {
         return {
@@ -239,7 +554,7 @@ export async function initiateGatewayDeposit(params: {
           accepted: false,
           provider: 'MarzPay',
           gatewayReference: gwReference,
-          message: extractMarzErrorMessage(
+          message: extractGatewayErrorMessage(
             data,
             'MarzPay could not send the mobile money PIN prompt.'
           ),
@@ -250,7 +565,7 @@ export async function initiateGatewayDeposit(params: {
       const gwUuid = txNode?.uuid;
       const gwStatus = String(txNode?.status || '').toLowerCase();
 
-      if (gwStatus === 'failed' || gwStatus === 'cancelled' || gwStatus === 'rejected') {
+      if (isFailedStatus(gwStatus)) {
         return {
           configured: true,
           accepted: false,
@@ -258,15 +573,14 @@ export async function initiateGatewayDeposit(params: {
           gatewayTxId: gwUuid ? String(gwUuid) : undefined,
           gatewayReference: gwReference,
           immediateStatus: 'failed',
-          message: extractMarzErrorMessage(
+          message: extractGatewayErrorMessage(
             data,
             'MarzPay declined the mobile money deposit request.'
           ),
         };
       }
 
-      const immediateConfirmed =
-        gwStatus === 'completed' || gwStatus === 'successful' || gwStatus === 'approved';
+      const immediateConfirmed = isConfirmedStatus(gwStatus);
 
       return {
         configured: true,
@@ -362,7 +676,7 @@ export async function initiateGatewayDeposit(params: {
           currency: 'UGX',
           network: params.tx.method,
           phoneNumber: intlPhone,
-          fullName: params.fullName,
+          username: params.fullName,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -400,7 +714,7 @@ export async function initiateGatewayDeposit(params: {
   return {
     configured: false,
     accepted: true,
-    provider: 'MarzPay',
+    provider: 'OBPay',
     message: 'Awaiting mobile money PIN confirmation.',
   };
 }
@@ -486,6 +800,71 @@ async function fetchMarzTransaction(
 }
 
 export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<GatewayCheckResult> {
+  const obpay = getObpayConfig();
+  if (obpay) {
+    if (!tx.gatewayTxId && !tx.gatewayReference && !tx.reference) {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'OBPay',
+        message: 'Waiting for OBPay transaction reference.',
+      };
+    }
+    try {
+      const result = await fetchObpayTransaction(obpay, tx, 'collect');
+      if (!result) {
+        return {
+          configured: true,
+          outcome: 'pending',
+          provider: 'OBPay',
+          gatewayTxId: tx.gatewayTxId,
+          message: 'Waiting for customer PIN confirmation on phone...',
+        };
+      }
+
+      const confirmedStatus = isConfirmedStatus(result.status);
+      const expectedCharge = tx.chargedAmount ?? tx.amount;
+      const currencyOk = !result.currency || result.currency === 'UGX';
+      const amountOk = result.amount === undefined || result.amount >= expectedCharge;
+
+      if (result.ok && confirmedStatus && currencyOk && amountOk) {
+        return {
+          configured: true,
+          outcome: 'confirmed',
+          provider: 'OBPay',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: 'OBPay confirmed mobile money PIN payment.',
+        };
+      }
+
+      if (isFailedStatus(result.status)) {
+        return {
+          configured: true,
+          outcome: 'failed',
+          provider: 'OBPay',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: result.message || 'Mobile money PIN confirmation failed or was cancelled.',
+        };
+      }
+
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'OBPay',
+        gatewayTxId: result.uuid ?? tx.gatewayTxId,
+        message: 'Waiting for customer PIN confirmation on phone...',
+      };
+    } catch {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'OBPay',
+        gatewayTxId: tx.gatewayTxId,
+        message: 'Could not reach OBPay to verify PIN confirmation yet.',
+      };
+    }
+  }
+
   const marz = getMarzConfig();
   if (marz) {
     if (!tx.gatewayTxId && !tx.gatewayReference) {
@@ -508,10 +887,7 @@ export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<Gatew
         };
       }
 
-      const confirmedStatus =
-        result.status === 'completed' ||
-        result.status === 'successful' ||
-        result.status === 'approved';
+      const confirmedStatus = isConfirmedStatus(result.status);
       const expectedCharge = tx.chargedAmount ?? tx.amount;
       const currencyOk = !result.currency || result.currency === 'UGX';
       const amountOk = result.amount === undefined || result.amount >= expectedCharge;
@@ -526,12 +902,7 @@ export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<Gatew
         };
       }
 
-      if (
-        result.status === 'failed' ||
-        result.status === 'cancelled' ||
-        result.status === 'rejected' ||
-        result.status === 'expired'
-      ) {
+      if (isFailedStatus(result.status)) {
         return {
           configured: true,
           outcome: 'failed',
@@ -652,7 +1023,7 @@ export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<Gatew
       const s = String(data.status || '').toLowerCase();
       if (
         res.ok &&
-        (s === 'successful' || s === 'approved' || s === 'completed') &&
+        isConfirmedStatus(s) &&
         (!data.currency || data.currency === 'UGX') &&
         (data.amount === undefined || Number(data.amount) >= (tx.chargedAmount ?? tx.amount))
       ) {
@@ -664,7 +1035,7 @@ export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<Gatew
           message: 'Payment gateway confirmed deposit after PIN approval.',
         };
       }
-      if (s === 'failed' || s === 'cancelled' || s === 'rejected') {
+      if (isFailedStatus(s)) {
         return {
           configured: true,
           outcome: 'failed',
@@ -691,9 +1062,9 @@ export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<Gatew
   return {
     configured: false,
     outcome: 'pending',
-    provider: 'MarzPay',
+    provider: 'OBPay',
     message:
-      'Deposit remains pending until confirmed by MarzPay after mobile money PIN approval.',
+      'Deposit remains pending until confirmed by OBPay after mobile money PIN approval.',
   };
 }
 
@@ -702,8 +1073,128 @@ export async function initiateGatewayWithdraw(params: {
   bondedAccount: BoundWithdrawAccount;
   callbackUrl?: string;
 }): Promise<GatewayInitiateResult> {
+  const obpay = getObpayConfig();
   const marz = getMarzConfig();
   const netAmount = params.tx.netAmount ?? Math.abs(params.tx.amount);
+
+  if (obpay) {
+    if (params.bondedAccount.method === 'Bank Account') {
+      return {
+        configured: true,
+        accepted: false,
+        provider: 'OBPay',
+        message:
+          'Automated OBPay payouts currently support MTN Mobile Money and Airtel Money accounts.',
+      };
+    }
+
+    const gwReference = params.tx.gatewayReference || crypto.randomUUID();
+    const callbackUrl =
+      params.callbackUrl && isAllowedGatewayHttpsUrl(params.callbackUrl)
+        ? params.callbackUrl
+        : undefined;
+    const network = params.bondedAccount.method.includes('Airtel') ? 'AIRTEL' : 'MTN';
+    const intlPhone = toUganda256(params.bondedAccount.accountNumber);
+    const plusPhone = toUgandaPlus256(params.bondedAccount.accountNumber);
+
+    const payoutEndpoints = obpay.payoutUrl
+      ? [obpay.payoutUrl]
+      : [
+          `${obpay.baseUrl}/disburse`,
+          `${obpay.baseUrl}/payout`,
+          `${obpay.baseUrl}/payouts`,
+          `${obpay.baseUrl}/withdraw`,
+          `${obpay.baseUrl}/send-money`,
+        ];
+
+    try {
+      let res: Response | null = null;
+      for (const endpoint of payoutEndpoints) {
+        const attempt = await fetch(endpoint, {
+          method: 'POST',
+          headers: getObpayHeaders(obpay),
+          body: JSON.stringify({
+            amount: netAmount,
+            currency: 'UGX',
+            phone_number: intlPhone,
+            phone: plusPhone,
+            account_number: intlPhone,
+            account_name: params.bondedAccount.accountName,
+            network,
+            reference: gwReference,
+            description: `GLOW UGANDA Payout ${params.tx.reference}`,
+            ...(callbackUrl ? { callback_url: callbackUrl, webhook_url: callbackUrl } : {}),
+          }),
+        });
+        res = attempt;
+        if (attempt.status !== 404 && attempt.status !== 405) {
+          break;
+        }
+      }
+
+      if (!res) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'OBPay',
+          gatewayReference: gwReference,
+          message: 'OBPay payout endpoint could not be reached.',
+        };
+      }
+
+      const data = (await res.json().catch(() => ({}))) as ObpayEnvelope;
+      const wrapperError =
+        data.success === false || String(data.status || '').toLowerCase() === 'error';
+
+      if (!res.ok || wrapperError) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'OBPay',
+          gatewayReference: gwReference,
+          message: extractGatewayErrorMessage(data, 'OBPay declined withdrawal payout.'),
+        };
+      }
+
+      const txNode = extractObpayTxNode(data);
+      const gwTxId = extractObpayTxId(data, txNode);
+      const gwStatus = String(txNode?.status || '').toLowerCase();
+
+      if (isFailedStatus(gwStatus)) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'OBPay',
+          gatewayTxId: gwTxId,
+          gatewayReference: gwReference,
+          immediateStatus: 'failed',
+          message: extractGatewayErrorMessage(data, 'OBPay reported withdrawal payout failed.'),
+        };
+      }
+
+      const immediateConfirmed = isConfirmedStatus(gwStatus);
+
+      return {
+        configured: true,
+        accepted: true,
+        provider: 'OBPay',
+        gatewayTxId: gwTxId,
+        gatewayReference: gwReference,
+        immediateStatus: immediateConfirmed ? 'confirmed' : 'pending',
+        message: immediateConfirmed
+          ? 'Withdrawal payout sent and completed automatically by OBPay.'
+          : 'Withdrawal sent automatically via OBPay and awaiting completion.',
+      };
+    } catch {
+      return {
+        configured: true,
+        accepted: false,
+        provider: 'OBPay',
+        gatewayReference: gwReference,
+        message: 'Unable to reach OBPay payout gateway.',
+      };
+    }
+  }
 
   if (marz) {
     if (params.bondedAccount.method === 'Bank Account') {
@@ -740,17 +1231,7 @@ export async function initiateGatewayWithdraw(params: {
           ...(callbackUrl ? { callback_url: callbackUrl } : {}),
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        status?: string;
-        message?: string;
-        error?: string;
-        errors?: Record<string, unknown>;
-        data?: {
-          uuid?: string;
-          status?: string;
-          transaction?: { uuid?: string; reference?: string; status?: string };
-        };
-      };
+      const data = (await res.json().catch(() => ({}))) as ObpayEnvelope;
 
       if (!res.ok || String(data.status || '').toLowerCase() === 'error') {
         return {
@@ -758,7 +1239,7 @@ export async function initiateGatewayWithdraw(params: {
           accepted: false,
           provider: 'MarzPay',
           gatewayReference: gwReference,
-          message: extractMarzErrorMessage(data, 'MarzPay declined withdrawal payout.'),
+          message: extractGatewayErrorMessage(data, 'MarzPay declined withdrawal payout.'),
         };
       }
 
@@ -766,7 +1247,7 @@ export async function initiateGatewayWithdraw(params: {
       const gwUuid = txNode?.uuid;
       const gwStatus = String(txNode?.status || '').toLowerCase();
 
-      if (gwStatus === 'failed' || gwStatus === 'cancelled' || gwStatus === 'rejected') {
+      if (isFailedStatus(gwStatus)) {
         return {
           configured: true,
           accepted: false,
@@ -774,12 +1255,11 @@ export async function initiateGatewayWithdraw(params: {
           gatewayTxId: gwUuid ? String(gwUuid) : undefined,
           gatewayReference: gwReference,
           immediateStatus: 'failed',
-          message: extractMarzErrorMessage(data, 'MarzPay reported withdrawal payout failed.'),
+          message: extractGatewayErrorMessage(data, 'MarzPay reported withdrawal payout failed.'),
         };
       }
 
-      const immediateConfirmed =
-        gwStatus === 'completed' || gwStatus === 'successful' || gwStatus === 'approved';
+      const immediateConfirmed = isConfirmedStatus(gwStatus);
 
       return {
         configured: true,
@@ -926,12 +1406,76 @@ export async function initiateGatewayWithdraw(params: {
   return {
     configured: false,
     accepted: true,
-    provider: 'MarzPay',
-    message: 'Withdrawal submitted and awaiting MarzPay confirmation.',
+    provider: 'OBPay',
+    message: 'Withdrawal submitted and awaiting OBPay confirmation.',
   };
 }
 
 export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<GatewayCheckResult> {
+  const obpay = getObpayConfig();
+  if (obpay) {
+    if (!tx.gatewayTxId && !tx.gatewayReference && !tx.reference) {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'OBPay',
+        message: 'Withdrawal is processing with OBPay...',
+      };
+    }
+    try {
+      const result = await fetchObpayTransaction(obpay, tx, 'disburse');
+      if (!result) {
+        return {
+          configured: true,
+          outcome: 'pending',
+          provider: 'OBPay',
+          gatewayTxId: tx.gatewayTxId,
+          message: 'Withdrawal is still processing with OBPay...',
+        };
+      }
+
+      const expectedNet = tx.netAmount ?? Math.abs(tx.amount);
+      const currencyOk = !result.currency || result.currency === 'UGX';
+      const amountOk = result.amount === undefined || result.amount >= expectedNet;
+
+      if (result.ok && currencyOk && amountOk && isConfirmedStatus(result.status)) {
+        return {
+          configured: true,
+          outcome: 'confirmed',
+          provider: 'OBPay',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: 'OBPay confirmed withdrawal payout completed.',
+        };
+      }
+
+      if (isFailedStatus(result.status)) {
+        return {
+          configured: true,
+          outcome: 'failed',
+          provider: 'OBPay',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: result.message || 'OBPay reported withdrawal payout failed.',
+        };
+      }
+
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'OBPay',
+        gatewayTxId: result.uuid ?? tx.gatewayTxId,
+        message: 'Withdrawal is still processing with OBPay...',
+      };
+    } catch {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'OBPay',
+        gatewayTxId: tx.gatewayTxId,
+        message: 'Unable to reach OBPay to check payout status yet.',
+      };
+    }
+  }
+
   const marz = getMarzConfig();
   if (marz) {
     if (!tx.gatewayTxId && !tx.gatewayReference) {
@@ -958,14 +1502,7 @@ export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<Gate
       const currencyOk = !result.currency || result.currency === 'UGX';
       const amountOk = result.amount === undefined || result.amount >= expectedNet;
 
-      if (
-        result.ok &&
-        currencyOk &&
-        amountOk &&
-        (result.status === 'completed' ||
-          result.status === 'successful' ||
-          result.status === 'approved')
-      ) {
+      if (result.ok && currencyOk && amountOk && isConfirmedStatus(result.status)) {
         return {
           configured: true,
           outcome: 'confirmed',
@@ -975,12 +1512,7 @@ export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<Gate
         };
       }
 
-      if (
-        result.status === 'failed' ||
-        result.status === 'cancelled' ||
-        result.status === 'rejected' ||
-        result.status === 'reversed'
-      ) {
+      if (isFailedStatus(result.status)) {
         return {
           configured: true,
           outcome: 'failed',
@@ -1082,7 +1614,7 @@ export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<Gate
         message?: string;
       };
       const s = String(data.status || '').toLowerCase();
-      if (res.ok && (s === 'successful' || s === 'completed' || s === 'approved')) {
+      if (res.ok && isConfirmedStatus(s)) {
         return {
           configured: true,
           outcome: 'confirmed',
@@ -1091,7 +1623,7 @@ export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<Gate
           message: 'Payment gateway confirmed withdrawal payout.',
         };
       }
-      if (s === 'failed' || s === 'reversed' || s === 'rejected') {
+      if (isFailedStatus(s)) {
         return {
           configured: true,
           outcome: 'failed',
@@ -1119,8 +1651,8 @@ export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<Gate
   return {
     configured: false,
     outcome: 'pending',
-    provider: 'MarzPay',
-    message: 'Withdrawal remains processing until confirmed by MarzPay.',
+    provider: 'OBPay',
+    message: 'Withdrawal remains processing until confirmed by OBPay.',
   };
 }
 
@@ -1131,31 +1663,51 @@ function safeEqualStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function verifyHmacOrSecret(
+  headerVal: string | string[] | undefined,
+  secret: string | null,
+  rawBody: string
+): boolean {
+  if (!secret) return false;
+  const candidate = Array.isArray(headerVal) ? headerVal[0] : headerVal;
+  if (typeof candidate !== 'string' || !candidate.trim()) return false;
+  if (safeEqualStrings(candidate.trim(), secret)) return true;
+  const cleanSig = candidate.replace(/^sha256=/i, '').trim().toLowerCase();
+  const expectedHmac = crypto
+    .createHmac('sha256', secret)
+    .update(rawBody)
+    .digest('hex')
+    .toLowerCase();
+  return safeEqualStrings(cleanSig, expectedHmac);
+}
+
 export function verifyGatewayWebhookRequest(params: {
   headers: Record<string, string | string[] | undefined>;
   rawBody: string;
 }): { configured: boolean; valid: boolean } {
-  const marzWebhookSecret = getMarzConfig()?.webhookSecret || process.env.MARZPAY_WEBHOOK_SECRET?.trim() || null;
+  const obpayWebhookSecret =
+    getObpayConfig()?.webhookSecret || process.env.OBPAY_WEBHOOK_SECRET?.trim() || null;
+  const marzWebhookSecret =
+    getMarzConfig()?.webhookSecret || process.env.MARZPAY_WEBHOOK_SECRET?.trim() || null;
   const flwHash = getFlwWebhookHash();
   const customSecret = getCustomGatewayConfig().webhookSecret;
 
-  if (!marzWebhookSecret && !flwHash && !customSecret) {
+  if (!obpayWebhookSecret && !marzWebhookSecret && !flwHash && !customSecret) {
     return { configured: false, valid: false };
   }
 
-  const marzSigHeader = params.headers['x-marzpay-signature'];
-  const marzSigCandidate = Array.isArray(marzSigHeader) ? marzSigHeader[0] : marzSigHeader;
+  const obpaySecret = obpayWebhookSecret || customSecret;
+  if (
+    verifyHmacOrSecret(params.headers['x-obpay-signature'], obpaySecret, params.rawBody) ||
+    verifyHmacOrSecret(params.headers['x-signature'], obpaySecret, params.rawBody) ||
+    verifyHmacOrSecret(params.headers['x-webhook-signature'], obpaySecret, params.rawBody)
+  ) {
+    return { configured: true, valid: true };
+  }
+
   const effectiveMarzSecret = marzWebhookSecret || customSecret;
-  if (effectiveMarzSecret && typeof marzSigCandidate === 'string') {
-    const cleanSig = marzSigCandidate.replace(/^sha256=/i, '').trim().toLowerCase();
-    const expectedHmac = crypto
-      .createHmac('sha256', effectiveMarzSecret)
-      .update(params.rawBody)
-      .digest('hex')
-      .toLowerCase();
-    if (safeEqualStrings(cleanSig, expectedHmac)) {
-      return { configured: true, valid: true };
-    }
+  if (verifyHmacOrSecret(params.headers['x-marzpay-signature'], effectiveMarzSecret, params.rawBody)) {
+    return { configured: true, valid: true };
   }
 
   const verifHashHeader = params.headers['verif-hash'];
@@ -1166,26 +1718,17 @@ export function verifyGatewayWebhookRequest(params: {
 
   const secretHeader = params.headers['x-webhook-secret'];
   const secretCandidate = Array.isArray(secretHeader) ? secretHeader[0] : secretHeader;
+  const sharedSecret = obpayWebhookSecret || customSecret;
   if (
-    customSecret &&
+    sharedSecret &&
     typeof secretCandidate === 'string' &&
-    safeEqualStrings(secretCandidate, customSecret)
+    safeEqualStrings(secretCandidate, sharedSecret)
   ) {
     return { configured: true, valid: true };
   }
 
-  const sigHeader = params.headers['x-gateway-signature'];
-  const sigCandidate = Array.isArray(sigHeader) ? sigHeader[0] : sigHeader;
-  if (customSecret && typeof sigCandidate === 'string') {
-    const cleanSig = sigCandidate.replace(/^sha256=/i, '').trim().toLowerCase();
-    const expectedHmac = crypto
-      .createHmac('sha256', customSecret)
-      .update(params.rawBody)
-      .digest('hex')
-      .toLowerCase();
-    if (safeEqualStrings(cleanSig, expectedHmac)) {
-      return { configured: true, valid: true };
-    }
+  if (verifyHmacOrSecret(params.headers['x-gateway-signature'], sharedSecret, params.rawBody)) {
+    return { configured: true, valid: true };
   }
 
   return { configured: true, valid: false };

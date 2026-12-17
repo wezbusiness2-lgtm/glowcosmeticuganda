@@ -31,7 +31,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
   return (
     <nav
       aria-label="Mobile navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#F2DADA]"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#CFE0F5]"
     >
       <div className="max-w-md mx-auto px-2 py-1.5 grid grid-cols-4 items-center gap-1">
         {NAV_ITEMS.map((item) => {
@@ -73,7 +73,7 @@ export const TopHeader: React.FC<{
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#F2DADA]">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#CFE0F5]">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-4 md:gap-8">
           {/* Left: Menu drawer button (mobile) + Brand Lockup (desktop) */}
           <div className="flex items-center gap-3">
@@ -81,7 +81,7 @@ export const TopHeader: React.FC<{
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="md:hidden w-11 h-11 -ml-2 rounded-xl flex items-center justify-center text-[#5A4747] hover:bg-[#FDF2F2] cursor-pointer"
+              className="md:hidden w-11 h-11 -ml-2 rounded-xl flex items-center justify-center text-[#5A4747] hover:bg-[#E8F2FF] cursor-pointer"
             >
               <Menu className="w-6 h-6" />
             </button>
@@ -91,7 +91,7 @@ export const TopHeader: React.FC<{
               onClick={() => onSelectTab('home')}
               className="hidden md:flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center shrink-0">
+              <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
                 <img
                   src="/src/assets/images/glow_vitamin_c_serum_1797237758880.jpg"
                   alt="GLOW UGANDA Skincare"
@@ -111,7 +111,7 @@ export const TopHeader: React.FC<{
             onClick={() => onSelectTab('home')}
             className="md:hidden flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
               <img
                 src="/src/assets/images/glow_vitamin_c_serum_1797237758880.jpg"
                 alt="GLOW UGANDA Skincare"
@@ -154,7 +154,7 @@ export const TopHeader: React.FC<{
             type="button"
             onClick={onOpenNotifications}
             aria-label="Open notifications and all account activities"
-            className="relative w-11 h-11 -mr-1 rounded-xl flex items-center justify-center text-[#5A4747] hover:bg-[#FDF2F2] transition-colors shrink-0 cursor-pointer"
+            className="relative w-11 h-11 -mr-1 rounded-xl flex items-center justify-center text-[#5A4747] hover:bg-[#E8F2FF] transition-colors shrink-0 cursor-pointer"
           >
             <Bell className="w-5 h-5" />
             {notificationsCount > 0 && (
@@ -172,12 +172,12 @@ export const TopHeader: React.FC<{
         >
           <aside
             onClick={(e) => e.stopPropagation()}
-            className="w-72 max-w-[85vw] bg-white h-full border-r border-[#F2DADA] p-5 flex flex-col justify-between shadow-2xl"
+            className="w-72 max-w-[85vw] bg-white h-full border-r border-[#CFE0F5] p-5 flex flex-col justify-between shadow-2xl"
           >
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center">
+                  <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center">
                     <img
                       src="/src/assets/images/glow_vitamin_c_serum_1797237758880.jpg"
                       alt="GLOW UGANDA"
@@ -194,7 +194,7 @@ export const TopHeader: React.FC<{
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Close menu"
-                  className="w-9 h-9 rounded-xl bg-[#FDF2F2] flex items-center justify-center text-[#5A4747] cursor-pointer"
+                  className="w-9 h-9 rounded-xl bg-[#E8F2FF] flex items-center justify-center text-[#5A4747] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -214,8 +214,8 @@ export const TopHeader: React.FC<{
                       }}
                       className={`w-full min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm cursor-pointer transition-colors ${
                         active
-                          ? 'bg-[#FCE8E8] text-[#991B1B]'
-                          : 'text-[#3F2E2E] hover:bg-[#FDF6F6]'
+                          ? 'bg-[#DCEBFF] text-[#991B1B]'
+                          : 'text-[#3F2E2E] hover:bg-[#ECF4FF]'
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
@@ -230,7 +230,7 @@ export const TopHeader: React.FC<{
                     setDrawerOpen(false);
                     onOpenHistory();
                   }}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm text-[#3F2E2E] hover:bg-[#FDF6F6] cursor-pointer"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm text-[#3F2E2E] hover:bg-[#ECF4FF] cursor-pointer"
                 >
                   <Receipt className="w-4 h-4 text-[#991B1B] shrink-0" />
                   <span>Transaction History</span>

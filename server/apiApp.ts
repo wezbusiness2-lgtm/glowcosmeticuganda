@@ -1231,9 +1231,15 @@ export function createApiApp(options?: {
 
       // Register account: 3,000 UGX Welcome Bonus
       if (method === 'POST' && pathname === '/api/auth/register') {
-        const { fullName, email, countryCode, phone, password, confirmPassword, referralCode } = body;
-        if (typeof fullName !== 'string' || fullName.trim().length < 2) {
-          sendJson(res, 400, { error: 'Please enter your full name (at least 2 characters).' });
+        const { username, fullName, email, countryCode, phone, password, confirmPassword, referralCode } = body;
+        const resolvedUsername =
+          typeof username === 'string' && username.trim()
+            ? username.trim()
+            : typeof fullName === 'string'
+              ? fullName.trim()
+              : '';
+        if (resolvedUsername.length < 2) {
+          sendJson(res, 400, { error: 'Please enter your username (at least 2 characters).' });
           return;
         }
         if (typeof countryCode !== 'string' || !countryCode.startsWith('+')) {
@@ -1282,7 +1288,7 @@ export function createApiApp(options?: {
 
         const newUser: StoredUser = {
           id: userId,
-          fullName: fullName.trim(),
+          fullName: resolvedUsername,
           email: cleanEmail,
           countryCode,
           phone: cleanPhone,
@@ -1430,9 +1436,15 @@ export function createApiApp(options?: {
       if (method === 'PATCH' && pathname === '/api/profile') {
         const user = authenticateInvestor(req, res);
         if (!user) return;
-        const { fullName, email } = body;
-        if (typeof fullName === 'string' && fullName.trim().length >= 2) {
-          user.fullName = fullName.trim();
+        const { username, fullName, email } = body;
+        const updatedUsername =
+          typeof username === 'string' && username.trim().length >= 2
+            ? username.trim()
+            : typeof fullName === 'string' && fullName.trim().length >= 2
+              ? fullName.trim()
+              : null;
+        if (updatedUsername) {
+          user.fullName = updatedUsername;
         }
         if (typeof email === 'string') {
           const trimmed = email.trim();
@@ -1498,7 +1510,7 @@ export function createApiApp(options?: {
       if (method === 'POST' && pathname === '/api/wallet/deposit') {
         const user = authenticateInvestor(req, res);
         if (!user) return;
-        const { amount, method: payMethod, phoneNumber, fullName, collectionEmail, accountRef } = body;
+        const { amount, method: payMethod, phoneNumber, username, fullName, accountRef } = body;
         const numAmount = Number(amount);
         if (
           !Number.isFinite(numAmount) ||
@@ -1536,14 +1548,13 @@ export function createApiApp(options?: {
         }
 
         const cleanName =
-          typeof fullName === 'string' && fullName.trim().length >= 2
-            ? fullName.trim()
-            : user.fullName;
+          typeof username === 'string' && username.trim().length >= 2
+            ? username.trim()
+            : typeof fullName === 'string' && fullName.trim().length >= 2
+              ? fullName.trim()
+              : user.fullName;
 
-        const cleanEmail =
-          typeof collectionEmail === 'string' && collectionEmail.trim().length > 0
-            ? collectionEmail.trim()
-            : user.email || undefined;
+        const gatewayEmail = user.email || undefined;
 
         const rounded = Math.round(numAmount);
         const fee = Math.round(rounded * (GLOW_FUNDING_RULES.depositFeePercent / 100));
@@ -1566,17 +1577,16 @@ export function createApiApp(options?: {
           status: 'Pending',
           createdAt: createdAtIso,
           expiresAt: expiresAtIso,
-          note: `Awaiting ${resolvedMethod} PIN confirmation via payment gateway on ${normalizedLocal} (${cleanName}) · Service fee ${fee.toLocaleString('en-US')} UGX (${GLOW_FUNDING_RULES.depositFeePercent}%) · Total pay ${chargedAmount.toLocaleString('en-US')} UGX · Expires in 5 mins`,
+          note: `Awaiting ${resolvedMethod} PIN confirmation via payment gateway on ${normalizedLocal} (${cleanName}) · Expires in 5 mins`,
           phoneNumber: normalizedLocal,
           accountName: cleanName,
-          collectionEmail: cleanEmail,
           gatewayReference,
           gatewayStatus: 'PENDING_PIN',
         };
 
         const gw = await initiateGatewayDeposit({
           tx,
-          email: cleanEmail,
+          email: gatewayEmail,
           phoneNumber: normalizedLocal,
           fullName: cleanName,
           callbackUrl,
@@ -1597,10 +1607,10 @@ export function createApiApp(options?: {
         if (gw.immediateStatus === 'confirmed') {
           tx.status = 'Approved';
           tx.gatewayStatus = 'PIN_CONFIRMED';
-          tx.note = `Confirmed automatically by ${gw.provider} after ${resolvedMethod} PIN approval (${normalizedLocal}) · Wallet credited ${tx.amount.toLocaleString('en-US')} UGX · Service fee ${fee.toLocaleString('en-US')} UGX`;
+          tx.note = `Confirmed automatically by ${gw.provider} after ${resolvedMethod} PIN approval (${normalizedLocal})`;
           user.withdrawableWallet += tx.amount;
         } else {
-          tx.note = `Awaiting ${resolvedMethod} PIN confirmation via ${gw.provider} on ${normalizedLocal} (${cleanName}) · Service fee ${fee.toLocaleString('en-US')} UGX (${GLOW_FUNDING_RULES.depositFeePercent}%) · Total pay ${chargedAmount.toLocaleString('en-US')} UGX · Expires in 5 mins`;
+          tx.note = `Awaiting ${resolvedMethod} PIN confirmation via ${gw.provider} on ${normalizedLocal} (${cleanName}) · Expires in 5 mins`;
         }
 
         store.transactions[user.id] = store.transactions[user.id] || [];
@@ -1669,9 +1679,7 @@ export function createApiApp(options?: {
         if (check.outcome === 'confirmed') {
           tx.status = 'Approved';
           tx.gatewayStatus = 'PIN_CONFIRMED';
-          tx.note = tx.fee
-            ? `Confirmed by ${check.provider} after ${tx.method} PIN approval (${tx.phoneNumber || user.phone}) · Wallet credited ${tx.amount.toLocaleString('en-US')} UGX · Service fee ${tx.fee.toLocaleString('en-US')} UGX`
-            : `Confirmed by ${check.provider} after ${tx.method} PIN approval (${tx.phoneNumber || user.phone})`;
+          tx.note = `Confirmed by ${check.provider} after ${tx.method} PIN approval (${tx.phoneNumber || user.phone})`;
           user.withdrawableWallet += tx.amount;
           saveStore(store);
           sendJson(res, 200, {
@@ -2072,12 +2080,10 @@ export function createApiApp(options?: {
             targetTx.gatewayStatus = 'PIN_CONFIRMED';
             targetTx.gatewayProvider = verified.configured
               ? verified.provider
-              : webhookBody.event_type
+              : req.headers['x-marzpay-signature']
                 ? 'MarzPay'
-                : 'Gateway Webhook';
-            targetTx.note = targetTx.fee
-              ? `Confirmed by ${targetTx.gatewayProvider} after ${targetTx.method} PIN approval (${targetTx.phoneNumber || targetUser.phone}) · Wallet credited ${targetTx.amount.toLocaleString('en-US')} UGX · Service fee ${targetTx.fee.toLocaleString('en-US')} UGX`
-              : `Confirmed by ${targetTx.gatewayProvider} after ${targetTx.method} PIN approval (${targetTx.phoneNumber || targetUser.phone})`;
+                : 'OBPay';
+            targetTx.note = `Confirmed by ${targetTx.gatewayProvider} after ${targetTx.method} PIN approval (${targetTx.phoneNumber || targetUser.phone})`;
             targetUser.withdrawableWallet += targetTx.amount;
             saveStore(store);
           } else if (failed) {
@@ -2109,9 +2115,9 @@ export function createApiApp(options?: {
             targetTx.gatewayStatus = 'CONFIRMED';
             targetTx.gatewayProvider = verified.configured
               ? verified.provider
-              : webhookBody.event_type
+              : req.headers['x-marzpay-signature']
                 ? 'MarzPay'
-                : 'Gateway Webhook';
+                : 'OBPay';
             targetTx.note = `${targetTx.note.replace(/\s*·\s*Awaiting [^·]+ confirmation$/, '')} · Confirmed by ${targetTx.gatewayProvider}`;
             saveStore(store);
           } else if (failed) {

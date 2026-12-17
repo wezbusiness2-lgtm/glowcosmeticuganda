@@ -62,7 +62,6 @@ export interface WalletTransaction {
   note: string;
   phoneNumber?: string;
   accountName?: string;
-  collectionEmail?: string;
   gatewayProvider?: string;
   gatewayTxId?: string;
   gatewayReference?: string;

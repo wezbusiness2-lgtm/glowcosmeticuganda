@@ -66,7 +66,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
       {/* 1. Hero Community Banner (GLOW UGANDA Skincare Beauty Edition) */}
       <section
         aria-label="GLOW UGANDA Community Referral Banner"
-        className="relative rounded-3xl overflow-hidden border border-[#F2DADA] bg-[#450A0A] min-h-[188px] sm:min-h-[210px] flex items-center shadow-xs"
+        className="relative rounded-3xl overflow-hidden border border-[#CFE0F5] bg-[#450A0A] min-h-[188px] sm:min-h-[210px] flex items-center shadow-xs"
       >
         <img
           src="/src/assets/images/glow_body_hamper_1797240585562.jpg"
@@ -93,10 +93,10 @@ export const TeamView: React.FC<TeamViewProps> = ({
       {/* 2. Your Invitation Link Card */}
       <section
         aria-label="Your invitation link"
-        className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs"
+        className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs"
       >
         <div className="flex items-center gap-4">
-          <span className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-[#FCE8E8] flex items-center justify-center shrink-0">
+          <span className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
             <Users className="w-6 h-6 text-[#991B1B]" />
           </span>
           <div className="min-w-0">
@@ -109,7 +109,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-3.5 sm:p-4 flex items-center justify-between gap-3">
+        <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-3.5 sm:p-4 flex items-center justify-between gap-3">
           <p className="text-xs sm:text-sm text-[#1A1111] tabular-nums break-all leading-snug min-w-0">
             {inviteLink}
           </p>
@@ -160,17 +160,17 @@ export const TeamView: React.FC<TeamViewProps> = ({
       {/* 3. Team & Commission Summary Card */}
       <section
         aria-label="Team and commission totals"
-        className="rounded-3xl bg-white border border-[#F2DADA] p-4 sm:p-5 shadow-xs"
+        className="rounded-3xl bg-white border border-[#CFE0F5] p-4 sm:p-5 shadow-xs"
       >
         <div className="grid grid-cols-2 gap-3.5 sm:gap-4">
-          <div className="rounded-2xl glow-rose-surface border border-[#F2DADA] p-4 sm:p-5">
+          <div className="rounded-2xl glow-rose-surface border border-[#CFE0F5] p-4 sm:p-5">
             <p className="font-display text-2xl sm:text-3xl text-[#991B1B] tabular-nums">
               {team.length}
             </p>
             <p className="mt-1.5 text-xs sm:text-sm text-[#6E5656]">Total team members</p>
           </div>
 
-          <div className="rounded-2xl glow-rose-surface border border-[#F2DADA] p-4 sm:p-5">
+          <div className="rounded-2xl glow-rose-surface border border-[#CFE0F5] p-4 sm:p-5">
             <p className="font-display text-2xl sm:text-3xl text-[#991B1B] tabular-nums">
               UGX {Math.round(totalCommission).toLocaleString('en-US')}
             </p>
@@ -182,7 +182,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
       {/* 4. Team Bonuses / Team Rewards (6 Milestones) */}
       <section
         aria-label="Team Rewards"
-        className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-5 shadow-xs"
+        className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-5 shadow-xs"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -191,13 +191,13 @@ export const TeamView: React.FC<TeamViewProps> = ({
               EARN MILESTONE PRIZES
             </p>
           </div>
-          <span className="w-11 h-11 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center shrink-0">
+          <span className="w-11 h-11 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
             <Trophy className="w-5 h-5 text-[#991B1B]" />
           </span>
         </div>
 
         {/* Summary Card: TEAM INVESTMENT | TEAM SIZE */}
-        <div className="rounded-2xl glow-rose-surface border border-[#F2DADA] grid grid-cols-2 divide-x divide-[#F2DADA] overflow-hidden">
+        <div className="rounded-2xl glow-rose-surface border border-[#CFE0F5] grid grid-cols-2 divide-x divide-[#CFE0F5] overflow-hidden">
           <div className="p-4 sm:p-5 text-center">
             <p className="text-[11px] tracking-[0.12em] text-[#6E5656] uppercase">
               TEAM INVESTMENT
@@ -235,7 +235,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
             return (
               <div
                 key={milestone.id}
-                className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 sm:p-5 space-y-4"
+                className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 sm:p-5 space-y-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -266,7 +266,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                       / {milestone.targetAmount.toLocaleString('en-US')}
                     </span>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-[#F2DADA] overflow-hidden">
+                  <div className="w-full h-2 rounded-full bg-[#CFE0F5] overflow-hidden">
                     <div
                       className="h-full rounded-full glow-primary-gradient transition-all duration-300"
                       style={{ width: `${progressPercent}%` }}
@@ -295,7 +295,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                   <button
                     type="button"
                     disabled
-                    className="w-full min-h-[42px] rounded-xl bg-[#F5E5E5] border border-[#E5CECE] text-[#6E5656] text-xs tracking-[0.14em] uppercase inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                    className="w-full min-h-[42px] rounded-xl bg-[#DCE8F7] border border-[#BFD4EE] text-[#6E5656] text-xs tracking-[0.14em] uppercase inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
                   >
                     <Lock className="w-3.5 h-3.5" />
                     <span>LOCKED</span>
@@ -310,7 +310,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
       {/* 5. Referral Levels Card */}
       <section
         aria-label="Referral levels"
-        className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs"
+        className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs"
       >
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-display text-lg sm:text-xl text-[#1A1111]">Referral levels</h2>
@@ -319,7 +319,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
           </span>
         </div>
 
-        <div className="divide-y divide-[#F5E5E5]">
+        <div className="divide-y divide-[#DCE8F7]">
           {levelDescriptions.map((lvl) => {
             const tierMembers = team.filter((m) => m.tier === lvl.tier);
             const tierCommission = tierMembers.reduce((sum, m) => sum + m.commissionEarned, 0);
@@ -329,7 +329,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                 className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <span className="w-11 h-11 rounded-2xl bg-[#FCE8E8] flex items-center justify-center shrink-0">
+                  <span className="w-11 h-11 rounded-2xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
                     <Award className="w-5 h-5 text-[#991B1B]" />
                   </span>
                   <div className="min-w-0">
@@ -353,7 +353,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
       </section>
 
       {/* 6. Team Roster */}
-      <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 shadow-xs">
+      <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 shadow-xs">
         <h2 className="font-display text-lg sm:text-xl text-[#1A1111] mb-4">Team Roster</h2>
         {team.length === 0 ? (
           <div className="py-8 text-center space-y-2">
@@ -363,7 +363,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#F5E5E5]">
+          <div className="divide-y divide-[#DCE8F7]">
             {team.map((member) => (
               <div
                 key={member.id}

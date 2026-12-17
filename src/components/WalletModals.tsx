@@ -25,16 +25,16 @@ const ModalContainer: React.FC<ModalContainerProps> = ({ title, onClose, childre
       aria-modal="true"
       aria-label={title}
       onClick={(e) => e.stopPropagation()}
-      className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl bg-white border border-[#F2DADA] max-h-[90vh] flex flex-col shadow-2xl"
+      className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl bg-white border border-[#CFE0F5] max-h-[90vh] flex flex-col shadow-2xl"
     >
-      <div className="sm:hidden w-12 h-1.5 bg-[#E5CECE] rounded-full mx-auto mt-3" />
-      <div className="flex items-center justify-between px-6 sm:px-7 py-5 border-b border-[#F2DADA]">
+      <div className="sm:hidden w-12 h-1.5 bg-[#BFD4EE] rounded-full mx-auto mt-3" />
+      <div className="flex items-center justify-between px-6 sm:px-7 py-5 border-b border-[#CFE0F5]">
         <h3 className="font-display text-xl sm:text-2xl text-[#1A1111]">{title}</h3>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close dialog"
-          className="w-11 h-11 flex items-center justify-center rounded-xl text-[#6E5656] hover:text-[#1A1111] hover:bg-[#FDF2F2] cursor-pointer"
+          className="w-11 h-11 flex items-center justify-center rounded-xl text-[#6E5656] hover:text-[#1A1111] hover:bg-[#E8F2FF] cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -97,8 +97,7 @@ export const DepositModal: React.FC<{
     detectUgandaNetwork(initialLocalPhone) || 'MTN MoMo'
   );
   const [phoneNumber, setPhoneNumber] = useState(initialLocalPhone);
-  const [fullName, setFullName] = useState(user.fullName);
-  const [collectionEmail, setCollectionEmail] = useState(user.email || '');
+  const [username, setUsername] = useState(user.fullName);
   const [pendingTx, setPendingTx] = useState<WalletTransaction | null>(initialPendingTx);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(false);
@@ -186,10 +185,6 @@ export const DepositModal: React.FC<{
 
   const presets = [15000, 20000, 50000, 100000, 200000, 500000];
   const numericDeposit = Math.max(0, Math.round(Number(amount) || 0));
-  const depositServiceFee = Math.round(
-    numericDeposit * (GLOW_FUNDING_RULES.depositFeePercent / 100)
-  );
-  const totalDepositCharge = numericDeposit + depositServiceFee;
 
   const handlePhoneChange = (value: string) => {
     setPhoneNumber(value);
@@ -208,8 +203,7 @@ export const DepositModal: React.FC<{
         amount: Number(amount),
         method,
         phoneNumber,
-        fullName,
-        collectionEmail: collectionEmail.trim() || undefined,
+        username,
       });
       if (res.gatewayConfirmed) {
         onConfirmed(res);
@@ -282,7 +276,7 @@ export const DepositModal: React.FC<{
         onClose={onClose}
       >
         <div className="space-y-5 text-center py-2">
-          <div className="w-12 h-12 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center mx-auto">
             {isExpired ? (
               <Clock className="w-6 h-6 text-[#DC2626]" />
             ) : (
@@ -311,27 +305,20 @@ export const DepositModal: React.FC<{
                 <>
                   A <span className="text-[#1A1111]">{networkShort}</span> prompt for{' '}
                   <span className="text-[#991B1B] tabular-nums">
-                    {formatUGX(pendingTx.chargedAmount ?? pendingTx.amount)}
+                    {formatUGX(pendingTx.amount)}
                   </span>{' '}
-                  {pendingTx.fee
-                    ? `(includes ${formatUGX(pendingTx.fee)} service fee) `
-                    : ''}
                   was sent to{' '}
                   <span className="text-[#1A1111] tabular-nums">
                     {pendingTx.phoneNumber || phoneNumber}
                   </span>
-                  . Enter your PIN within 5 minutes. Your wallet is credited{' '}
-                  <span className="text-[#15803D] tabular-nums">
-                    {formatUGX(pendingTx.amount)}
-                  </span>{' '}
-                  automatically after confirmation.
+                  . Enter your PIN within 5 minutes to approve automatically.
                 </>
               )}
             </p>
           </div>
 
           {!isTerminalBad && !isApproved && (
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-xs text-[#991B1B] tabular-nums">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] text-xs text-[#991B1B] tabular-nums">
               <Clock className="w-4 h-4 shrink-0" />
               <span>Expires in {formatCountdown(remainingSeconds)}</span>
             </div>
@@ -343,28 +330,14 @@ export const DepositModal: React.FC<{
             </div>
           )}
 
-          <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2 text-xs text-left">
+          <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2 text-xs text-left">
             <div className="flex justify-between">
               <span className="text-[#6E5656]">Reference</span>
               <span className="text-[#1A1111] tabular-nums">{pendingTx.reference}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Wallet Credit</span>
-              <span className="text-[#15803D] tabular-nums">{formatUGX(pendingTx.amount)}</span>
-            </div>
-            {typeof pendingTx.fee === 'number' && pendingTx.fee > 0 && (
-              <div className="flex justify-between">
-                <span className="text-[#6E5656]">
-                  Service Fee ({GLOW_FUNDING_RULES.depositFeePercent}%)
-                </span>
-                <span className="text-[#1A1111] tabular-nums">{formatUGX(pendingTx.fee)}</span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span className="text-[#6E5656]">Total Charged</span>
-              <span className="text-[#991B1B] tabular-nums">
-                {formatUGX(pendingTx.chargedAmount ?? pendingTx.amount)}
-              </span>
+              <span className="text-[#6E5656]">Deposit Amount</span>
+              <span className="text-[#991B1B] tabular-nums">{formatUGX(pendingTx.amount)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#6E5656]">Network</span>
@@ -372,7 +345,7 @@ export const DepositModal: React.FC<{
             </div>
             <div className="flex justify-between">
               <span className="text-[#6E5656]">Gateway</span>
-              <span className="text-[#1A1111]">{pendingTx.gatewayProvider || 'MarzPay'}</span>
+              <span className="text-[#1A1111]">{pendingTx.gatewayProvider || 'OBPay'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#6E5656]">Approval Window</span>
@@ -405,7 +378,7 @@ export const DepositModal: React.FC<{
           {!isTerminalBad && (
             <div className="space-y-2">
               <p className="text-xs text-[#6E5656]">
-                Automatically checking {pendingTx.gatewayProvider || 'MarzPay'} confirmation every
+                Automatically checking {pendingTx.gatewayProvider || 'OBPay'} confirmation every
                 few seconds...
               </p>
               <button
@@ -447,7 +420,7 @@ export const DepositModal: React.FC<{
           </div>
         )}
 
-        <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-5 space-y-3">
+        <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-5 space-y-3">
           <label htmlFor="deposit-amount" className="block text-sm text-[#1A1111]">
             Payment amount (UGX · Min 15,000)
           </label>
@@ -459,7 +432,7 @@ export const DepositModal: React.FC<{
             required
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="w-full h-14 px-4 rounded-xl bg-white border border-[#E5CECE] text-xl tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+            className="w-full h-14 px-4 rounded-xl bg-white border border-[#BFD4EE] text-xl tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
           />
 
           <div className="grid grid-cols-3 gap-2.5">
@@ -470,30 +443,13 @@ export const DepositModal: React.FC<{
                 onClick={() => setAmount(String(val))}
                 className={`min-h-[46px] px-3 rounded-xl border text-sm tabular-nums transition-colors cursor-pointer ${
                   Number(amount) === val
-                    ? 'bg-[#FCE8E8] border-[#991B1B] text-[#991B1B]'
-                    : 'bg-white border-[#F2DADA] text-[#5A4747] hover:border-[#991B1B]/40'
+                    ? 'bg-[#DCEBFF] border-[#991B1B] text-[#991B1B]'
+                    : 'bg-white border-[#CFE0F5] text-[#5A4747] hover:border-[#991B1B]/40'
                 }`}
               >
                 {val.toLocaleString('en-US')}
               </button>
             ))}
-          </div>
-
-          <div className="pt-3 border-t border-[#F2DADA] space-y-1.5 text-xs sm:text-sm">
-            <div className="flex justify-between">
-              <span className="text-[#6E5656]">Exact Wallet Credit</span>
-              <span className="tabular-nums text-[#15803D]">{formatUGX(numericDeposit)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#6E5656]">
-                Deposit Service Fee ({GLOW_FUNDING_RULES.depositFeePercent}% · Paid by investor)
-              </span>
-              <span className="tabular-nums text-[#1A1111]">+{formatUGX(depositServiceFee)}</span>
-            </div>
-            <div className="flex justify-between pt-1.5 border-t border-[#F2DADA] text-sm sm:text-base">
-              <span className="text-[#1A1111]">Total Mobile Money Charge</span>
-              <span className="tabular-nums text-[#991B1B]">{formatUGX(totalDepositCharge)}</span>
-            </div>
           </div>
         </div>
 
@@ -510,7 +466,7 @@ export const DepositModal: React.FC<{
                   className={`min-h-[50px] px-4 rounded-xl border text-base transition-all duration-150 cursor-pointer ${
                     selected
                       ? 'glow-primary-gradient border-transparent text-white'
-                      : 'bg-[#FFF8F8] border-[#F2DADA] text-[#3F2E2E] hover:border-[#991B1B]/40'
+                      : 'bg-[#F3F8FF] border-[#CFE0F5] text-[#3F2E2E] hover:border-[#991B1B]/40'
                   }`}
                 >
                   {network}
@@ -531,7 +487,7 @@ export const DepositModal: React.FC<{
             value={phoneNumber}
             onChange={(e) => handlePhoneChange(e.target.value)}
             placeholder="07XXXXXXXX"
-            className="w-full h-13 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-base tabular-nums text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+            className="w-full h-13 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-base tabular-nums text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
           />
           <p className="mt-1.5 text-xs text-[#6E5656]">
             GLOW UGANDA detects MTN MoMo or Airtel Money automatically from your phone number.
@@ -539,36 +495,18 @@ export const DepositModal: React.FC<{
         </div>
 
         <div>
-          <label htmlFor="deposit-name" className="block text-sm text-[#3F2E2E] mb-1.5">
-            Your full name
+          <label htmlFor="deposit-username" className="block text-sm text-[#3F2E2E] mb-1.5">
+            Your username
           </label>
           <input
-            id="deposit-name"
+            id="deposit-username"
             type="text"
             required
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="Name registered with mobile money"
-            className="w-full h-13 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-base text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="Enter your username"
+            className="w-full h-13 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-base text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
           />
-        </div>
-
-        <div>
-          <label htmlFor="deposit-email" className="block text-sm text-[#3F2E2E] mb-1.5">
-            Collection email (optional)
-          </label>
-          <input
-            id="deposit-email"
-            type="email"
-            value={collectionEmail}
-            onChange={(e) => setCollectionEmail(e.target.value)}
-            placeholder="Your real email"
-            className="w-full h-13 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-base text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
-          />
-          <p className="mt-1.5 text-xs text-[#6E5656] leading-relaxed">
-            Leave blank to use your saved recovery email, if any. Never enter your mobile-money PIN
-            here.
-          </p>
         </div>
 
         <p className="text-xs text-[#6E5656] text-center">
@@ -580,7 +518,7 @@ export const DepositModal: React.FC<{
           disabled={loading}
           className="w-full min-h-[54px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-base inline-flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60"
         >
-          <span>{loading ? 'Sending prompt...' : `Pay ${formatUGX(totalDepositCharge)} now`}</span>
+          <span>{loading ? 'Sending prompt...' : `Pay ${formatUGX(numericDeposit)} now`}</span>
           <ArrowRight className="w-5 h-5" />
         </button>
       </form>
@@ -744,7 +682,7 @@ export const WithdrawModal: React.FC<{
         onClose={onClose}
       >
         <div className="space-y-5 text-center py-2">
-          <div className="w-12 h-12 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center mx-auto">
             <ArrowUpRight className="w-6 h-6 text-[#991B1B]" />
           </div>
 
@@ -765,12 +703,12 @@ export const WithdrawModal: React.FC<{
               {error}
             </div>
           ) : statusMessage ? (
-            <div className="rounded-xl border border-[#F2DADA] bg-[#FFF8F8] px-4 py-3 text-xs text-[#991B1B] text-left">
+            <div className="rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] px-4 py-3 text-xs text-[#991B1B] text-left">
               {statusMessage}
             </div>
           ) : null}
 
-          <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2 text-xs text-left">
+          <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2 text-xs text-left">
             <div className="flex justify-between">
               <span className="text-[#6E5656]">Reference</span>
               <span className="text-[#1A1111] tabular-nums">{pendingTx.reference}</span>
@@ -824,7 +762,7 @@ export const WithdrawModal: React.FC<{
           {!isFailed && (
             <div className="space-y-2">
               <p className="text-xs text-[#6E5656]">
-                Automatically checking {pendingTx.gatewayProvider || 'MarzPay'} payout completion
+                Automatically checking {pendingTx.gatewayProvider || 'OBPay'} payout completion
                 every few seconds...
               </p>
               <button
@@ -858,7 +796,7 @@ export const WithdrawModal: React.FC<{
   return (
     <ModalContainer title="Withdraw UGX" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="rounded-2xl glow-rose-surface border border-[#F2DADA] p-5 space-y-3.5">
+        <div className="rounded-2xl glow-rose-surface border border-[#CFE0F5] p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-xs sm:text-sm text-[#6E5656]">Available to Withdraw</p>
@@ -874,7 +812,7 @@ export const WithdrawModal: React.FC<{
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[#F2DADA] grid grid-cols-2 gap-4 text-xs sm:text-sm">
+          <div className="pt-3 border-t border-[#CFE0F5] grid grid-cols-2 gap-4 text-xs sm:text-sm">
             <div>
               <p className="text-[#6E5656]">Main Wallet</p>
               <p className="text-[#1A1111] tabular-nums mt-0.5 text-base">
@@ -914,7 +852,7 @@ export const WithdrawModal: React.FC<{
             </span>
           </div>
         ) : !hasVip ? (
-          <div className="rounded-xl border border-[#F2DADA] bg-[#FFF8F8] px-4 py-3.5 text-sm text-[#991B1B] space-y-3">
+          <div className="rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] px-4 py-3.5 text-sm text-[#991B1B] space-y-3">
             <p className="leading-relaxed">
               Withdraw is inactive on this account. Have at least one active VIP product plan
               (starting from 10,000 UGX) to unlock withdrawals.
@@ -967,11 +905,11 @@ export const WithdrawModal: React.FC<{
             required
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="w-full h-14 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-lg tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+            className="w-full h-14 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-lg tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
           />
         </div>
 
-        <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-5 space-y-2 text-sm">
+        <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-5 space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-[#6E5656]">Requested Amount</span>
             <span className="tabular-nums text-[#1A1111]">{formatUGX(numericAmount)}</span>
@@ -980,14 +918,14 @@ export const WithdrawModal: React.FC<{
             <span className="text-[#6E5656]">Withdraw Fee (15%)</span>
             <span className="tabular-nums text-[#DC2626]">-{formatUGX(feeAmount)}</span>
           </div>
-          <div className="flex justify-between pt-2 border-t border-[#F2DADA] text-base">
+          <div className="flex justify-between pt-2 border-t border-[#CFE0F5] text-base">
             <span className="text-[#1A1111]">Exact Payout Received</span>
             <span className="tabular-nums text-[#15803D]">{formatUGX(netPayout)}</span>
           </div>
         </div>
 
         {bonded ? (
-          <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2 text-xs sm:text-sm">
+          <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2 text-xs sm:text-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[#15803D]">Bonded Payout Account</span>
               <span className="text-xs text-[#6E5656]">Locked (Bonded Once)</span>
@@ -1006,7 +944,7 @@ export const WithdrawModal: React.FC<{
             </div>
           </div>
         ) : (
-          <div className="rounded-2xl border border-[#F2DADA] bg-[#FFF8F8] p-4 space-y-3 text-xs sm:text-sm text-[#991B1B]">
+          <div className="rounded-2xl border border-[#CFE0F5] bg-[#F3F8FF] p-4 space-y-3 text-xs sm:text-sm text-[#991B1B]">
             <p className="leading-relaxed">
               No withdrawal account bonded yet. Bind your MTN Mobile Money, Airtel Money, or Bank
               Account on the Mine page before withdrawing.
@@ -1112,8 +1050,8 @@ export const PaymentHistoryModal: React.FC<{
               onClick={() => setFilter(tab)}
               className={`min-h-[40px] px-4 rounded-xl text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 filter === tab
-                  ? 'bg-[#FCE8E8] text-[#991B1B] border border-[#991B1B]/30'
-                  : 'bg-[#FFF8F8] text-[#6E5656] border border-[#F2DADA] hover:text-[#1A1111]'
+                  ? 'bg-[#DCEBFF] text-[#991B1B] border border-[#991B1B]/30'
+                  : 'bg-[#F3F8FF] text-[#6E5656] border border-[#CFE0F5] hover:text-[#1A1111]'
               }`}
             >
               {tab === 'All' ? 'All (Deposit & Withdraw)' : tab}
@@ -1132,7 +1070,7 @@ export const PaymentHistoryModal: React.FC<{
             No deposit or withdrawal records yet.
           </p>
         ) : (
-          <div className="divide-y divide-[#F5E5E5]">
+          <div className="divide-y divide-[#DCE8F7]">
             {filtered.map((tx) => {
               const positive = tx.amount >= 0;
               const isPending = tx.status === 'Pending' || tx.status === 'Processing';
@@ -1140,7 +1078,7 @@ export const PaymentHistoryModal: React.FC<{
               return (
                 <div key={tx.id} className="py-3.5 flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#FDF2F2] border border-[#F2DADA] flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#E8F2FF] border border-[#CFE0F5] flex items-center justify-center shrink-0 mt-0.5">
                       {positive ? (
                         <ArrowDownLeft className="w-4 h-4 text-[#15803D]" />
                       ) : (
@@ -1169,7 +1107,7 @@ export const PaymentHistoryModal: React.FC<{
                           type="button"
                           disabled={checkingId === tx.id}
                           onClick={() => handleCheckDeposit(tx.id)}
-                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
                         >
                           {checkingId === tx.id ? 'Checking...' : 'Check payment'}
                         </button>
@@ -1179,7 +1117,7 @@ export const PaymentHistoryModal: React.FC<{
                           type="button"
                           disabled={checkingId === tx.id}
                           onClick={() => handleCheckWithdraw(tx.id)}
-                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
                         >
                           {checkingId === tx.id ? 'Checking...' : 'Check payout'}
                         </button>
@@ -1206,13 +1144,6 @@ export const PaymentHistoryModal: React.FC<{
                         Net sent: {formatUGX(tx.netAmount)}
                       </p>
                     )}
-                    {tx.type === 'Deposit' &&
-                      typeof tx.chargedAmount === 'number' &&
-                      tx.chargedAmount > tx.amount && (
-                        <p className="text-[11px] text-[#6E5656] mt-0.5 tabular-nums">
-                          Paid: {formatUGX(tx.chargedAmount)}
-                        </p>
-                      )}
                     <p className="text-[11px] text-[#6E5656] mt-0.5 tabular-nums">
                       {new Date(tx.createdAt).toLocaleDateString()}
                     </p>
@@ -1298,8 +1229,8 @@ export const NotificationsModal: React.FC<{
               onClick={() => setFilter(tab)}
               className={`min-h-[38px] px-3.5 rounded-xl text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 filter === tab
-                  ? 'bg-[#FCE8E8] text-[#991B1B] border border-[#991B1B]/30'
-                  : 'bg-[#FFF8F8] text-[#6E5656] border border-[#F2DADA] hover:text-[#1A1111]'
+                  ? 'bg-[#DCEBFF] text-[#991B1B] border border-[#991B1B]/30'
+                  : 'bg-[#F3F8FF] text-[#6E5656] border border-[#CFE0F5] hover:text-[#1A1111]'
               }`}
             >
               {tab}
@@ -1319,7 +1250,7 @@ export const NotificationsModal: React.FC<{
             <p className="text-sm text-[#6E5656]">No account activities recorded yet.</p>
           </div>
         ) : (
-          <div className="divide-y divide-[#F5E5E5]">
+          <div className="divide-y divide-[#DCE8F7]">
             {filtered.map((tx) => {
               const positive = tx.amount > 0;
               const negative = tx.amount < 0;
@@ -1328,7 +1259,7 @@ export const NotificationsModal: React.FC<{
               return (
                 <div key={tx.id} className="py-3.5 flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#FDF2F2] border border-[#F2DADA] flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#E8F2FF] border border-[#CFE0F5] flex items-center justify-center shrink-0 mt-0.5">
                       {positive ? (
                         <ArrowDownLeft className="w-4 h-4 text-[#15803D]" />
                       ) : negative ? (
@@ -1359,7 +1290,7 @@ export const NotificationsModal: React.FC<{
                           type="button"
                           disabled={checkingId === tx.id}
                           onClick={() => handleCheckDeposit(tx.id)}
-                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
                         >
                           {checkingId === tx.id ? 'Checking...' : 'Check payment'}
                         </button>
@@ -1369,7 +1300,7 @@ export const NotificationsModal: React.FC<{
                           type="button"
                           disabled={checkingId === tx.id}
                           onClick={() => handleCheckWithdraw(tx.id)}
-                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
                         >
                           {checkingId === tx.id ? 'Checking...' : 'Check payout'}
                         </button>
@@ -1466,7 +1397,7 @@ export const ActivatePlanModal: React.FC<{
             </p>
           </div>
 
-          <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2 text-xs text-left">
+          <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2 text-xs text-left">
             <div className="flex justify-between">
               <span className="text-[#6E5656]">Product</span>
               <span className="text-[#1A1111]">{plan.productName}</span>
@@ -1489,7 +1420,7 @@ export const ActivatePlanModal: React.FC<{
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[46px] rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#3F2E2E] cursor-pointer"
+              className="flex-1 min-h-[46px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#3F2E2E] cursor-pointer"
             >
               Done
             </button>
@@ -1516,7 +1447,7 @@ export const ActivatePlanModal: React.FC<{
     <ModalContainer title={`Activate ${plan.productName}`} onClose={onClose}>
       <div className="space-y-5">
         {plan.image && (
-          <div className="rounded-2xl overflow-hidden border border-[#F2DADA] aspect-[16/9] bg-[#FDF2F2]">
+          <div className="rounded-2xl overflow-hidden border border-[#CFE0F5] aspect-[16/9] bg-[#E8F2FF]">
             <img
               src={plan.image}
               alt={plan.productName}
@@ -1526,7 +1457,7 @@ export const ActivatePlanModal: React.FC<{
           </div>
         )}
 
-        <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2.5">
+        <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2.5">
           <div className="flex justify-between text-xs">
             <span className="text-[#6E5656]">Product</span>
             <span className="text-[#1A1111]">{plan.productName}</span>
@@ -1545,7 +1476,7 @@ export const ActivatePlanModal: React.FC<{
               +{formatUGX(plan.dailyIncome)} / day
             </span>
           </div>
-          <div className="flex justify-between text-xs pt-2 border-t border-[#F2DADA]">
+          <div className="flex justify-between text-xs pt-2 border-t border-[#CFE0F5]">
             <span className="text-[#3F2E2E]">Total Return (60 Days)</span>
             <span className="text-[#991B1B] tabular-nums">
               {formatUGX(plan.totalIncome)}
@@ -1553,7 +1484,7 @@ export const ActivatePlanModal: React.FC<{
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-2">
+        <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2">
           <p className="text-xs text-[#1A1111]">Funding Source</p>
           <div className="flex justify-between text-xs">
             <span className="text-[#6E5656]">Main Wallet (Deposits &amp; Income)</span>
@@ -1575,7 +1506,7 @@ export const ActivatePlanModal: React.FC<{
 
         {shortfall > 0 ? (
           <div className="space-y-3">
-            <div className="rounded-xl border border-[#F2DADA] bg-[#FFF8F8] px-4 py-3 text-xs text-[#991B1B]">
+            <div className="rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] px-4 py-3 text-xs text-[#991B1B]">
               Deposit <span className="tabular-nums">{formatUGX(shortfall)}</span> more
               to activate {plan.productName}.
             </div>

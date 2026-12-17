@@ -40,7 +40,7 @@ export const MyPlansView: React.FC<MyPlansViewProps> = ({ onSelectPlan }) => {
             <div
               role="tablist"
               aria-label="Filter GLOW UGANDA products"
-              className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#FDF2F2] border border-[#F2DADA] overflow-x-auto"
+              className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#E8F2FF] border border-[#CFE0F5] overflow-x-auto"
             >
               {CATEGORIES.map((category) => {
                 const active = selectedCategory === category;
@@ -63,7 +63,7 @@ export const MyPlansView: React.FC<MyPlansViewProps> = ({ onSelectPlan }) => {
               })}
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#FDF2F2] border border-[#F2DADA]">
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#E8F2FF] border border-[#CFE0F5]">
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
@@ -99,7 +99,7 @@ export const MyPlansView: React.FC<MyPlansViewProps> = ({ onSelectPlan }) => {
             {visiblePlans.map((plan) => (
               <article
                 key={plan.id}
-                className="group rounded-2xl bg-white border border-[#F2DADA] hover:border-[#991B1B]/40 hover:-translate-y-0.5 transition-all duration-150 overflow-hidden flex flex-col justify-between shadow-xs"
+                className="group rounded-2xl bg-white border border-[#CFE0F5] hover:border-[#991B1B]/40 hover:-translate-y-0.5 transition-all duration-150 overflow-hidden flex flex-col justify-between shadow-xs"
               >
                 <div>
                   <GlowProductVisual plan={plan} />
@@ -122,7 +122,7 @@ export const MyPlansView: React.FC<MyPlansViewProps> = ({ onSelectPlan }) => {
                       <p className="text-[10px] text-[#6E5656]">Product Price</p>
                     </div>
 
-                    <dl className="mt-2.5 pt-2.5 border-t border-[#F5E5E5] grid grid-cols-2 gap-2">
+                    <dl className="mt-2.5 pt-2.5 border-t border-[#DCE8F7] grid grid-cols-2 gap-2">
                       <div className="min-w-0">
                         <dt className="text-[10px] text-[#6E5656]">Daily</dt>
                         <dd className="mt-0.5 tabular-nums text-xs sm:text-sm text-[#15803D] truncate">
@@ -153,11 +153,11 @@ export const MyPlansView: React.FC<MyPlansViewProps> = ({ onSelectPlan }) => {
             ))}
           </div>
         ) : (
-          <div className="rounded-3xl bg-white border border-[#F2DADA] overflow-hidden shadow-xs">
+          <div className="rounded-3xl bg-white border border-[#CFE0F5] overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#F2DADA] text-xs text-[#991B1B] bg-[#FFF8F8]">
+                  <tr className="border-b border-[#CFE0F5] text-xs text-[#991B1B] bg-[#F3F8FF]">
                     <th className="py-3.5 px-5">Product</th>
                     <th className="py-3.5 px-4">Price</th>
                     <th className="py-3.5 px-4">Daily</th>
@@ -166,9 +166,9 @@ export const MyPlansView: React.FC<MyPlansViewProps> = ({ onSelectPlan }) => {
                     <th className="py-3.5 px-5 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F5E5E5] text-sm">
+                <tbody className="divide-y divide-[#DCE8F7] text-sm">
                   {visiblePlans.map((plan) => (
-                    <tr key={plan.id} className="hover:bg-[#FFF9F9] transition-colors">
+                    <tr key={plan.id} className="hover:bg-[#F3F8FF] transition-colors">
                       <td className="py-3.5 px-5 font-display text-[#1A1111] whitespace-nowrap">
                         {plan.productName}
                       </td>

@@ -18,10 +18,10 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   return (
     <div className="min-h-screen glow-site-bg text-[#1A1111] flex flex-col">
       {/* Top Bar: 3 clean zones */}
-      <header className="w-full border-b border-[#F2DADA] bg-white/95 backdrop-blur-md">
+      <header className="w-full border-b border-[#CFE0F5] bg-white/95 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-8">
           <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-            <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#FCE8E8] border border-[#F2DADA] shrink-0">
+            <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] shrink-0">
               <img
                 src="/src/assets/images/glow_vitamin_c_serum_1797237758880.jpg"
                 alt="GLOW UGANDA"
@@ -66,7 +66,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 items-stretch">
           {/* Attached Glow Cosmetic Products Seasonal Poster */}
           <div className="lg:col-span-6 flex items-center justify-center">
-            <div className="w-full max-w-md lg:max-w-none rounded-3xl overflow-hidden border border-[#F2DADA] bg-[#FFF8F8] shadow-sm relative aspect-[4/5]">
+            <div className="w-full max-w-md lg:max-w-none rounded-3xl overflow-hidden border border-[#CFE0F5] bg-[#F3F8FF] shadow-sm relative aspect-[4/5]">
               {!posterError ? (
                 <img
                   src={GLOW_WELCOME_POSTER}
@@ -88,7 +88,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
           {/* Editorial Welcome & Registration Entry */}
           <div className="lg:col-span-6 flex flex-col justify-center">
-            <div className="rounded-3xl bg-white border border-[#F2DADA] p-6 sm:p-9 space-y-6 shadow-xs">
+            <div className="rounded-3xl bg-white border border-[#CFE0F5] p-6 sm:p-9 space-y-6 shadow-xs">
               <div className="space-y-3">
                 <p className="text-xs sm:text-sm text-[#991B1B]">
                   Glow Cosmetic Products · Mind, Body, Glow
@@ -104,7 +104,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               </div>
 
               {referralCode && (
-                <p className="text-xs sm:text-sm text-[#15803D] border-t border-[#F2DADA] pt-4 tabular-nums">
+                <p className="text-xs sm:text-sm text-[#15803D] border-t border-[#CFE0F5] pt-4 tabular-nums">
                   Invitation code <span className="tracking-wider">{referralCode}</span> will be
                   applied automatically on registration.
                 </p>
@@ -123,13 +123,13 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 <button
                   type="button"
                   onClick={onContinueToSignIn}
-                  className="w-full min-h-[48px] px-6 rounded-2xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-[#991B1B] text-sm inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors duration-150"
+                  className="w-full min-h-[48px] px-6 rounded-2xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-[#991B1B] text-sm inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors duration-150"
                 >
                   Already have an account? Sign in
                 </button>
               </div>
 
-              <div className="pt-4 border-t border-[#F2DADA] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E5656]">
+              <div className="pt-4 border-t border-[#CFE0F5] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E5656]">
                 <span>GLOW UGANDA</span>
                 <span>Kampala, Uganda</span>
               </div>

@@ -116,7 +116,7 @@ export default function App() {
 
       {toast && (
         <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-4">
-          <div className="rounded-2xl bg-[#FFF8F8] border border-[#991B1B]/30 px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm text-[#1A1111] shadow-xs">
+          <div className="rounded-2xl bg-[#F3F8FF] border border-[#991B1B]/30 px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm text-[#1A1111] shadow-xs">
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-[#991B1B] shrink-0" />
               <span>{toast}</span>

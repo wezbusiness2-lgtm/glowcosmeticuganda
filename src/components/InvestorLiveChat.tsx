@@ -174,12 +174,12 @@ export const InvestorLiveChat: React.FC<InvestorLiveChatProps> = ({ user }) => {
   return (
     <section
       aria-label="Live chat with GLOW UGANDA Admin"
-      className="rounded-3xl bg-white border border-[#F2DADA] overflow-hidden flex flex-col shadow-xs"
+      className="rounded-3xl bg-white border border-[#CFE0F5] overflow-hidden flex flex-col shadow-xs"
     >
       {/* Header */}
-      <div className="px-5 sm:px-6 py-4 glow-rose-surface border-b border-[#F2DADA] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-5 sm:px-6 py-4 glow-rose-surface border-b border-[#CFE0F5] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#FCE8E8] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5 text-[#991B1B]" />
           </div>
           <div className="min-w-0">
@@ -211,7 +211,7 @@ export const InvestorLiveChat: React.FC<InvestorLiveChatProps> = ({ user }) => {
       </div>
 
       {/* Messages */}
-      <div className="h-[340px] overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#FFFBFB]">
+      <div className="h-[340px] overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F5FAFF]">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4 space-y-2">
             <MessageCircle className="w-8 h-8 text-[#991B1B]" />
@@ -236,7 +236,7 @@ export const InvestorLiveChat: React.FC<InvestorLiveChatProps> = ({ user }) => {
                   className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words ${
                     isInvestor
                       ? 'glow-primary-gradient text-white rounded-br-sm'
-                      : 'bg-[#FDF2F2] border border-[#F2DADA] text-[#1A1111] rounded-bl-sm'
+                      : 'bg-[#E8F2FF] border border-[#CFE0F5] text-[#1A1111] rounded-bl-sm'
                   }`}
                 >
                   {msg.text}
@@ -263,7 +263,7 @@ export const InvestorLiveChat: React.FC<InvestorLiveChatProps> = ({ user }) => {
       {/* Composer */}
       <form
         onSubmit={handleSend}
-        className="p-3.5 sm:p-4 bg-white border-t border-[#F2DADA] flex items-center gap-2.5"
+        className="p-3.5 sm:p-4 bg-white border-t border-[#CFE0F5] flex items-center gap-2.5"
       >
         <input
           type="text"
@@ -272,7 +272,7 @@ export const InvestorLiveChat: React.FC<InvestorLiveChatProps> = ({ user }) => {
           maxLength={1500}
           placeholder="Write a message to Admin..."
           aria-label="Message to Admin"
-          className="flex-1 h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B]"
+          className="flex-1 h-12 px-4 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B]"
         />
         <button
           type="submit"

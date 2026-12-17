@@ -256,10 +256,10 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
   };
 
   return (
-    <section className="rounded-3xl bg-white border border-[#F2DADA] overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[560px] shadow-xs">
+    <section className="rounded-3xl bg-white border border-[#CFE0F5] overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[560px] shadow-xs">
       {/* Thread List */}
-      <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#F2DADA] flex flex-col">
-        <div className="p-4 border-b border-[#F2DADA] bg-[#FFF8F8] space-y-3">
+      <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#CFE0F5] flex flex-col">
+        <div className="p-4 border-b border-[#CFE0F5] bg-[#F3F8FF] space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-base sm:text-lg text-[#1A1111]">
               Investor Chats ({threads.length})
@@ -281,12 +281,12 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search investor name or phone"
-              className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-[#E5CECE] text-xs sm:text-sm text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+              className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-[#BFD4EE] text-xs sm:text-sm text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
             />
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-[#F5E5E5] max-h-[260px] lg:max-h-[520px]">
+        <div className="flex-1 overflow-y-auto divide-y divide-[#DCE8F7] max-h-[260px] lg:max-h-[520px]">
           {filteredThreads.length === 0 ? (
             <p className="p-6 text-center text-xs text-[#6E5656]">No investors match your search.</p>
           ) : (
@@ -299,7 +299,7 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
                   type="button"
                   onClick={() => setSelectedUserId(thread.userId)}
                   className={`w-full text-left px-4 py-3.5 transition-colors cursor-pointer flex items-start justify-between gap-3 ${
-                    active ? 'bg-[#FCE8E8]' : 'hover:bg-[#FFF8F8]'
+                    active ? 'bg-[#DCEBFF]' : 'hover:bg-[#F3F8FF]'
                   }`}
                 >
                   <div className="min-w-0 flex-1">
@@ -347,9 +347,9 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
           </div>
         ) : (
           <>
-            <div className="px-5 py-4 bg-[#FFF8F8] border-b border-[#F2DADA] flex flex-wrap items-center justify-between gap-3">
+            <div className="px-5 py-4 bg-[#F3F8FF] border-b border-[#CFE0F5] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-5 h-5 text-[#991B1B]" />
                 </div>
                 <div className="min-w-0">
@@ -401,7 +401,7 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
                         className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words ${
                           isAdmin
                             ? 'glow-primary-gradient text-white rounded-br-sm'
-                            : 'bg-[#FFF8F8] border border-[#F2DADA] text-[#1A1111] rounded-bl-sm'
+                            : 'bg-[#F3F8FF] border border-[#CFE0F5] text-[#1A1111] rounded-bl-sm'
                         }`}
                       >
                         {msg.text}
@@ -427,7 +427,7 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
 
             <form
               onSubmit={handleSendReply}
-              className="p-4 bg-white border-t border-[#F2DADA] flex items-center gap-2.5"
+              className="p-4 bg-white border-t border-[#CFE0F5] flex items-center gap-2.5"
             >
               <input
                 type="text"
@@ -435,7 +435,7 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
                 onChange={(e) => setReplyDraft(e.target.value)}
                 maxLength={1500}
                 placeholder={`Reply live to ${activeThread.fullName}...`}
-                className="flex-1 h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-sm text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+                className="flex-1 h-12 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
               />
               <button
                 type="submit"

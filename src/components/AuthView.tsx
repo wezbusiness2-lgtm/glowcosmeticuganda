@@ -23,7 +23,7 @@ function stripUgandaPrefix(raw: string): string {
 export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
   const [showWelcome, setShowWelcome] = useState(true);
   const [mode, setMode] = useState<'register' | 'signin'>('register');
-  const [fullName, setFullName] = useState('');
+  const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -50,7 +50,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
       const state =
         mode === 'register'
           ? await glowApi.register({
-              fullName,
+              username,
               countryCode: UGANDA_CODE,
               phone: localPhone,
               password,
@@ -90,7 +90,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
 
   return (
     <div className="min-h-screen glow-site-bg text-[#1A1111] flex flex-col">
-      <header className="w-full border-b border-[#F2DADA] bg-white/95 backdrop-blur-md">
+      <header className="w-full border-b border-[#CFE0F5] bg-white/95 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-8">
           <button
             type="button"
@@ -98,7 +98,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer hover:opacity-90"
           >
             <ArrowLeft className="w-4 h-4 text-[#991B1B] shrink-0" />
-            <span className="w-8 h-8 rounded-xl overflow-hidden bg-[#FCE8E8] border border-[#F2DADA] shrink-0">
+            <span className="w-8 h-8 rounded-xl overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] shrink-0">
               <img
                 src="/src/assets/images/glow_vitamin_c_serum_1797237758880.jpg"
                 alt="GLOW UGANDA"
@@ -118,7 +118,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Desktop Poster & Core Rules Column */}
-        <div className="hidden lg:flex lg:col-span-6 flex-col justify-between h-full min-h-[580px] rounded-3xl overflow-hidden border border-[#F2DADA] bg-[#FFF8F8] relative shadow-sm">
+        <div className="hidden lg:flex lg:col-span-6 flex-col justify-between h-full min-h-[580px] rounded-3xl overflow-hidden border border-[#CFE0F5] bg-[#F3F8FF] relative shadow-sm">
           {!posterError && (
             <img
               src={GLOW_UGANDA_POSTER}
@@ -168,9 +168,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
 
         {/* Auth Card */}
         <div className="lg:col-span-6 w-full max-w-md mx-auto">
-          <div className="rounded-3xl bg-white border border-[#F2DADA] p-6 sm:p-8 shadow-sm">
+          <div className="rounded-3xl bg-white border border-[#CFE0F5] p-6 sm:p-8 shadow-sm">
             <div className="text-center mb-6">
-              <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl overflow-hidden bg-[#FCE8E8] border border-[#F2DADA] mb-3 lg:hidden">
+              <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] mb-3 lg:hidden">
                 <img
                   src="/src/assets/images/glow_facial_kit_1797240584047.jpg"
                   alt="GLOW UGANDA"
@@ -201,19 +201,19 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
               {mode === 'register' && (
                 <div>
                   <label
-                    htmlFor="auth-fullname"
+                    htmlFor="auth-username"
                     className="block text-xs text-[#5A4747] mb-1.5"
                   >
-                    Full name
+                    Username
                   </label>
                   <input
-                    id="auth-fullname"
+                    id="auth-username"
                     type="text"
                     required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Samuel Okello"
-                    className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="e.g. samuel_okello"
+                    className="w-full h-12 px-4 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
                   />
                 </div>
               )}
@@ -222,8 +222,8 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                 <label htmlFor="auth-phone" className="block text-xs text-[#5A4747] mb-1.5">
                   Phone number
                 </label>
-                <div className="w-full h-12 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] focus-within:border-[#991B1B] flex items-center overflow-hidden transition-colors">
-                  <div className="h-full px-3.5 bg-[#FDF2F2] border-r border-[#F2DADA] flex items-center gap-2 shrink-0 select-none">
+                <div className="w-full h-12 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] focus-within:border-[#991B1B] flex items-center overflow-hidden transition-colors">
+                  <div className="h-full px-3.5 bg-[#E8F2FF] border-r border-[#CFE0F5] flex items-center gap-2 shrink-0 select-none">
                     <UgandaFlag className="w-6 h-4" />
                     <span className="text-sm text-[#1A1111] tabular-nums">+256</span>
                   </div>
@@ -252,7 +252,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="At least 6 characters"
-                    className="w-full h-12 pl-4 pr-12 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
+                    className="w-full h-12 pl-4 pr-12 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
                   />
                   <button
                     type="button"
@@ -283,7 +283,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Re-enter your password"
-                        className="w-full h-12 pl-4 pr-12 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
+                        className="w-full h-12 pl-4 pr-12 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
                       />
                       <button
                         type="button"
@@ -307,7 +307,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                       maxLength={16}
                       onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
                       placeholder="Optional referral code (e.g. GLW123)"
-                      className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-sm tabular-nums tracking-wide text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
+                      className="w-full h-12 px-4 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] text-sm tabular-nums tracking-wide text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B] transition-colors"
                     />
                   </div>
                 </>
@@ -334,7 +334,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                   setConfirmPassword('');
                   setMode((prev) => (prev === 'register' ? 'signin' : 'register'));
                 }}
-                className="px-5 min-h-[44px] rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] transition-colors cursor-pointer"
+                className="px-5 min-h-[44px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] transition-colors cursor-pointer"
               >
                 {mode === 'register' ? 'Back to sign in' : 'Create new account'}
               </button>

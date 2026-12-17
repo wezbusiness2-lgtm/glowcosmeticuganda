@@ -325,10 +325,10 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
 
   return (
     <div className="min-h-screen glow-site-bg text-[#1A1111] pb-16">
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#F2DADA]">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#CFE0F5]">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-lg overflow-hidden bg-[#FCE8E8] border border-[#F2DADA] shrink-0">
+            <span className="w-8 h-8 rounded-lg overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] shrink-0">
               <img
                 src="/src/assets/images/glow_vitamin_c_serum_1797237758880.jpg"
                 alt="GLOW UGANDA"
@@ -349,7 +349,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
             <button
               type="button"
               onClick={onBackToApp}
-              className="min-h-[38px] px-3.5 rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#1A1111] inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-3.5 rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#1A1111] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-[#991B1B]" />
               <span>Investor App</span>
@@ -374,8 +374,8 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
             Checking Admin Console status...
           </div>
         ) : !authenticated ? (
-          <div className="max-w-md mx-auto mt-8 rounded-3xl bg-white border border-[#F2DADA] p-6 sm:p-8 shadow-sm">
-            <div className="w-11 h-11 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center mb-4">
+          <div className="max-w-md mx-auto mt-8 rounded-3xl bg-white border border-[#CFE0F5] p-6 sm:p-8 shadow-sm">
+            <div className="w-11 h-11 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center mb-4">
               <ShieldCheck className="w-5 h-5 text-[#991B1B]" />
             </div>
             <h1 className="font-display text-2xl text-[#1A1111]">
@@ -408,7 +408,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
                   placeholder={needsSetup ? 'Create 6+ character passcode' : 'Enter admin passcode'}
-                  className="w-full h-12 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-sm text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-12 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
                 />
               </div>
 
@@ -438,7 +438,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#FDF2F2] border border-[#F2DADA]">
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#E8F2FF] border border-[#CFE0F5]">
                   <button
                     type="button"
                     onClick={() => setActiveSection('accounts')}
@@ -485,7 +485,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   type="button"
                   onClick={fetchOverview}
                   disabled={loadingOverview}
-                  className="min-h-[42px] px-4 rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="min-h-[42px] px-4 rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
                   <span>{loadingOverview ? 'Refreshing...' : 'Refresh Ledger'}</span>
@@ -494,7 +494,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 <button
                   type="button"
                   onClick={handleRefreshWebsite}
-                  className="min-h-[42px] px-4 rounded-xl border border-[#F2DADA] bg-white hover:bg-[#FFF8F8] text-xs text-[#1A1111] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl border border-[#CFE0F5] bg-white hover:bg-[#F3F8FF] text-xs text-[#1A1111] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-[#991B1B]" />
                   <span>Refresh Website</span>
@@ -542,10 +542,10 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               return (
                 <div className="space-y-6">
                   {/* Admin Invite Code & Shareable Link */}
-                  <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs">
+                  <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                       <div className="flex items-center gap-3.5">
-                        <span className="w-12 h-12 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center shrink-0">
+                        <span className="w-12 h-12 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
                           <Users className="w-5 h-5 text-[#991B1B]" />
                         </span>
                         <div>
@@ -557,7 +557,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                           </p>
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#FFF8F8] border border-[#F2DADA] text-xs text-[#6E5656]">
+                      <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] text-xs text-[#6E5656]">
                         <span>Code:</span>
                         <span className="font-display text-sm text-[#991B1B] tracking-widest tabular-nums">
                           {adminRef.referralCode}
@@ -565,7 +565,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                       </span>
                     </div>
 
-                    <div className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <p className="text-xs sm:text-sm text-[#1A1111] tabular-nums break-all min-w-0">
                         {adminInviteLink}
                       </p>
@@ -573,7 +573,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                         <button
                           type="button"
                           onClick={() => handleCopyAdminReferral(adminRef.referralCode, 'code')}
-                          className="min-h-[40px] px-3.5 rounded-xl border border-[#F2DADA] bg-white hover:bg-[#FCE8E8] text-xs text-[#991B1B] inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[40px] px-3.5 rounded-xl border border-[#CFE0F5] bg-white hover:bg-[#DCEBFF] text-xs text-[#991B1B] inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           {copiedAdminRef === 'code' ? (
                             <>
@@ -609,7 +609,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   </section>
 
                   {/* Admin Referral Summary Metrics */}
-                  <section className="rounded-2xl glow-rose-surface border border-[#F2DADA] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#F2DADA] shadow-xs">
+                  <section className="rounded-2xl glow-rose-surface border border-[#CFE0F5] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#CFE0F5] shadow-xs">
                     <div className="p-5">
                       <p className="text-xs text-[#6E5656] uppercase tracking-wider">Team Size</p>
                       <p className="mt-1.5 font-display text-2xl text-[#1A1111] tabular-nums">
@@ -633,7 +633,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   </section>
 
                   {/* Admin Team Rewards / Milestones */}
-                  <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-5 shadow-xs">
+                  <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-5 shadow-xs">
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <h2 className="font-display text-xl text-[#1A1111]">
@@ -643,7 +643,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                           EARN MILESTONE PRIZES
                         </p>
                       </div>
-                      <span className="w-11 h-11 rounded-2xl bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center shrink-0">
+                      <span className="w-11 h-11 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
                         <Trophy className="w-5 h-5 text-[#991B1B]" />
                       </span>
                     </div>
@@ -661,7 +661,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                         return (
                           <div
                             key={milestone.id}
-                            className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] p-4 space-y-3.5"
+                            className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-3.5"
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div>
@@ -692,7 +692,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                                   / {milestone.targetAmount.toLocaleString('en-US')}
                                 </span>
                               </div>
-                              <div className="w-full h-2 rounded-full bg-[#F2DADA] overflow-hidden">
+                              <div className="w-full h-2 rounded-full bg-[#CFE0F5] overflow-hidden">
                                 <div
                                   className="h-full rounded-full glow-primary-gradient transition-all duration-300"
                                   style={{ width: `${progressPercent}%` }}
@@ -725,7 +725,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                               <button
                                 type="button"
                                 disabled
-                                className="w-full min-h-[38px] rounded-xl bg-[#F5E5E5] border border-[#E5CECE] text-[#6E5656] text-xs tracking-[0.14em] uppercase inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                                className="w-full min-h-[38px] rounded-xl bg-[#DCE8F7] border border-[#BFD4EE] text-[#6E5656] text-xs tracking-[0.14em] uppercase inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
                               >
                                 <Lock className="w-3.5 h-3.5" />
                                 <span>LOCKED</span>
@@ -739,14 +739,14 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
 
                   {/* 3-Level Breakdown & Invited Team Roster */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs">
+                    <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs">
                       <div className="flex items-center justify-between">
                         <h2 className="font-display text-lg text-[#1A1111]">Commission Levels</h2>
                         <span className="text-xs text-[#991B1B]">
                           {GLOW_FUNDING_RULES.referralRates.map((r) => `${r.percent}%`).join(' · ')}
                         </span>
                       </div>
-                      <div className="divide-y divide-[#F5E5E5]">
+                      <div className="divide-y divide-[#DCE8F7]">
                         {levels.map((lvl) => {
                           const members = adminRef.team.filter((m) => m.tier === lvl.tier);
                           const earned = members.reduce((s, m) => s + m.commissionEarned, 0);
@@ -756,7 +756,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                               className="py-3.5 flex items-center justify-between gap-3"
                             >
                               <div className="flex items-center gap-3 min-w-0">
-                                <span className="w-10 h-10 rounded-xl bg-[#FCE8E8] flex items-center justify-center shrink-0">
+                                <span className="w-10 h-10 rounded-xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
                                   <Award className="w-4 h-4 text-[#991B1B]" />
                                 </span>
                                 <div className="min-w-0">
@@ -778,7 +778,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                       </div>
                     </section>
 
-                    <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs">
+                    <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs">
                       <h2 className="font-display text-lg text-[#1A1111]">
                         Admin Invited Team ({adminRef.team.length})
                       </h2>
@@ -787,7 +787,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                           No investors have registered using the Admin referral code yet.
                         </div>
                       ) : (
-                        <div className="divide-y divide-[#F5E5E5] max-h-72 overflow-y-auto pr-1">
+                        <div className="divide-y divide-[#DCE8F7] max-h-72 overflow-y-auto pr-1">
                           {adminRef.team.map((member) => (
                             <div
                               key={member.id}
@@ -817,7 +817,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   </div>
 
                   {/* Admin Referral & Team Bonus Commission History */}
-                  <section className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-4 shadow-xs">
+                  <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs">
                     <h2 className="font-display text-lg text-[#1A1111]">
                       Admin Commission &amp; Team Bonus Ledger
                     </h2>
@@ -826,7 +826,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                         Commission credits and claimed milestone prizes will appear here when your invited team activates VIP plans.
                       </p>
                     ) : (
-                      <div className="divide-y divide-[#F5E5E5]">
+                      <div className="divide-y divide-[#DCE8F7]">
                         {adminRef.transactions.map((tx) => (
                           <div
                             key={tx.id}
@@ -860,7 +860,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 {/* 4 Core Aggregate Ledger Metrics */}
                 <section
                   aria-label="Platform totals"
-                  className="rounded-2xl glow-rose-surface border border-[#F2DADA] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#F2DADA] shadow-xs"
+                  className="rounded-2xl glow-rose-surface border border-[#CFE0F5] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#CFE0F5] shadow-xs"
                 >
                   <div className="p-5">
                     <p className="text-xs text-[#6E5656]">Total Members Register</p>
@@ -900,8 +900,8 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                         type="search"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search name, phone, email, or code"
-                        className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-xs sm:text-sm text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+                        placeholder="Search username, phone, email, or code"
+                        className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-xs sm:text-sm text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
                       />
                     </div>
                   </div>
@@ -910,7 +910,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                     {filteredInvestors.map((inv) => (
                       <article
                         key={inv.id}
-                        className="rounded-3xl bg-white border border-[#F2DADA] p-5 sm:p-6 space-y-5 shadow-xs"
+                        className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-5 shadow-xs"
                       >
                         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
                           <div>
@@ -969,7 +969,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                                 setAdjustAmount('');
                                 setAdjustNote('');
                               }}
-                              className="min-h-[38px] px-3.5 rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-[#1A1111] text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[38px] px-3.5 rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-[#1A1111] text-xs inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <SlidersHorizontal className="w-3.5 h-3.5 text-[#991B1B]" />
                               <span>Debit / Credit</span>
@@ -1034,7 +1034,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                         </div>
 
                         {/* Per-Investor Stats Grid */}
-                        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-4 border-t border-[#F5E5E5] text-xs">
+                        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-4 border-t border-[#DCE8F7] text-xs">
                           <div>
                             <dt className="text-[#6E5656]">Bonus Wallet</dt>
                             <dd className="mt-1 text-sm text-[#991B1B] tabular-nums">
@@ -1077,7 +1077,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                         </dl>
 
                         {/* Active Plans List with Remove Button */}
-                        <div className="pt-4 border-t border-[#F5E5E5]">
+                        <div className="pt-4 border-t border-[#DCE8F7]">
                           <p className="text-xs text-[#5A4747] mb-2.5">
                             Active Plans ({inv.activePlans.length}) · Total Invested:{' '}
                             <span className="tabular-nums text-[#1A1111]">{formatUGX(inv.totalInvested)}</span>
@@ -1090,7 +1090,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                               {inv.activePlans.map((plan) => (
                                 <div
                                   key={plan.id}
-                                  className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] px-4 py-3 flex items-center justify-between gap-3"
+                                  className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] px-4 py-3 flex items-center justify-between gap-3"
                                 >
                                   <div className="min-w-0">
                                     <p className="text-xs sm:text-sm text-[#1A1111] truncate">
@@ -1133,7 +1133,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#F2DADA] p-6 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#CFE0F5] p-6 space-y-4 shadow-2xl"
           >
             <h3 className="font-display text-lg text-[#1A1111]">
               Grant Bonus / VIP · {grantTarget.fullName}
@@ -1151,7 +1151,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   value={grantBonus}
                   onChange={(e) => setGrantBonus(e.target.value)}
                   placeholder="e.g. 15000"
-                  className="w-full h-11 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-sm tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
                 />
               </div>
 
@@ -1163,7 +1163,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   id="grant-vip"
                   value={grantPlanId}
                   onChange={(e) => setGrantPlanId(e.target.value)}
-                  className="w-full h-11 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
                 >
                   <option value="">None (bonus only)</option>
                   {GLOW_PRODUCT_PLANS.map((p) => (
@@ -1184,7 +1184,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   value={grantNote}
                   onChange={(e) => setGrantNote(e.target.value)}
                   placeholder="e.g. VIP reward grant"
-                  className="w-full h-11 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
                 />
               </div>
 
@@ -1192,7 +1192,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 <button
                   type="button"
                   onClick={() => setGrantTarget(null)}
-                  className="flex-1 min-h-[44px] rounded-xl border border-[#F2DADA] bg-[#FFF8F8] text-xs text-[#3F2E2E] cursor-pointer"
+                  className="flex-1 min-h-[44px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] text-xs text-[#3F2E2E] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1217,7 +1217,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#F2DADA] p-6 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#CFE0F5] p-6 space-y-4 shadow-2xl"
           >
             <h3 className="font-display text-lg text-[#1A1111]">
               Debit / Credit Adjustment · {adjustTarget.fullName}
@@ -1233,7 +1233,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                     className={`min-h-[42px] rounded-xl border text-xs capitalize cursor-pointer ${
                       adjustDirection === dir
                         ? 'glow-primary-gradient border-transparent text-white'
-                        : 'bg-[#FFF8F8] border-[#F2DADA] text-[#5A4747]'
+                        : 'bg-[#F3F8FF] border-[#CFE0F5] text-[#5A4747]'
                     }`}
                   >
                     {dir === 'credit' ? 'Credit (+)' : 'Debit (-)'}
@@ -1251,7 +1251,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   onChange={(e) =>
                     setAdjustWallet(e.target.value as 'withdrawableWallet' | 'bonusWallet')
                   }
-                  className="w-full h-11 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
                 >
                   <option value="withdrawableWallet">
                     Withdrawable Wallet ({formatUGX(adjustTarget.withdrawableWallet)})
@@ -1274,7 +1274,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   value={adjustAmount}
                   onChange={(e) => setAdjustAmount(e.target.value)}
                   placeholder="e.g. 20000"
-                  className="w-full h-11 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-sm tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
                 />
               </div>
 
@@ -1288,7 +1288,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   value={adjustNote}
                   onChange={(e) => setAdjustNote(e.target.value)}
                   placeholder="e.g. Manual deposit reconciliation"
-                  className="w-full h-11 px-4 rounded-xl bg-[#FFF8F8] border border-[#E5CECE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
                 />
               </div>
 
@@ -1296,7 +1296,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 <button
                   type="button"
                   onClick={() => setAdjustTarget(null)}
-                  className="flex-1 min-h-[44px] rounded-xl border border-[#F2DADA] bg-[#FFF8F8] text-xs text-[#3F2E2E] cursor-pointer"
+                  className="flex-1 min-h-[44px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] text-xs text-[#3F2E2E] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1321,7 +1321,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#F2DADA] p-6 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#CFE0F5] p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] flex items-center justify-center shrink-0">
@@ -1348,7 +1348,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="flex-1 min-h-[44px] rounded-xl border border-[#F2DADA] bg-[#FFF8F8] text-xs text-[#3F2E2E] cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] text-xs text-[#3F2E2E] cursor-pointer"
               >
                 Cancel
               </button>
@@ -1375,7 +1375,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#F2DADA] p-6 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#CFE0F5] p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] flex items-center justify-center shrink-0">
@@ -1399,7 +1399,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               <button
                 type="button"
                 onClick={() => setShowResetModal(false)}
-                className="flex-1 min-h-[44px] rounded-xl border border-[#F2DADA] bg-[#FFF8F8] text-xs text-[#3F2E2E] cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] text-xs text-[#3F2E2E] cursor-pointer"
               >
                 Cancel
               </button>

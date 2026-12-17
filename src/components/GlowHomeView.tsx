@@ -240,9 +240,9 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
         <button
           type="button"
           onClick={onOpenDeposit}
-          className="min-h-[96px] sm:min-h-[108px] p-4 sm:p-6 rounded-2xl glow-rose-surface border border-[#F2DADA] hover:border-[#991B1B]/40 shadow-xs flex items-center gap-3 sm:gap-4 text-left transition-all duration-150 cursor-pointer"
+          className="min-h-[96px] sm:min-h-[108px] p-4 sm:p-6 rounded-2xl glow-rose-surface border border-[#CFE0F5] hover:border-[#991B1B]/40 shadow-xs flex items-center gap-3 sm:gap-4 text-left transition-all duration-150 cursor-pointer"
         >
-          <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#FCE8E8] flex items-center justify-center shrink-0">
+          <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#DCEBFF] flex items-center justify-center shrink-0">
             <ArrowDownCircle className="w-6 h-6 text-[#991B1B]" />
           </span>
           <div className="min-w-0">
@@ -258,9 +258,9 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
         <button
           type="button"
           onClick={onOpenWithdraw}
-          className="min-h-[96px] sm:min-h-[108px] p-4 sm:p-6 rounded-2xl glow-rose-surface border border-[#F2DADA] hover:border-[#991B1B]/40 shadow-xs flex items-center gap-3 sm:gap-4 text-left transition-all duration-150 cursor-pointer"
+          className="min-h-[96px] sm:min-h-[108px] p-4 sm:p-6 rounded-2xl glow-rose-surface border border-[#CFE0F5] hover:border-[#991B1B]/40 shadow-xs flex items-center gap-3 sm:gap-4 text-left transition-all duration-150 cursor-pointer"
         >
-          <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#FCE8E8] flex items-center justify-center shrink-0">
+          <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#DCEBFF] flex items-center justify-center shrink-0">
             <ArrowUpCircle className="w-6 h-6 text-[#991B1B]" />
           </span>
           <div className="min-w-0">
@@ -281,11 +281,11 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
       {/* Row 2: Available Wallet Balance Card */}
       <section
         aria-label="Wallet balance summary"
-        className="rounded-2xl glow-rose-surface border border-[#F2DADA] p-5 sm:p-6 shadow-xs space-y-4"
+        className="rounded-2xl glow-rose-surface border border-[#CFE0F5] p-5 sm:p-6 shadow-xs space-y-4"
       >
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <span className="w-14 h-14 rounded-2xl bg-[#FCE8E8] flex items-center justify-center shrink-0">
+            <span className="w-14 h-14 rounded-2xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
               <Wallet className="w-7 h-7 text-[#991B1B]" />
             </span>
             <div className="min-w-0">
@@ -319,7 +319,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
         </div>
 
         {/* Bonus Wallet & Daily Check-in Card */}
-        <div className="rounded-2xl bg-white border border-[#F2DADA] p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+        <div className="rounded-2xl bg-white border border-[#CFE0F5] p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
           <div className="space-y-1">
             <p className="text-xs tracking-[0.1em] text-[#6E5656] uppercase">
               Bonus &amp; Daily Check-in
@@ -344,7 +344,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
               <span>{checkingIn ? 'Claiming...' : 'Daily Check-in (+200 UGX)'}</span>
             </button>
           ) : (
-            <div className="w-full sm:w-auto min-h-[54px] sm:min-h-[58px] px-5 sm:px-7 py-3 rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] inline-flex items-center justify-center gap-2 text-xs sm:text-sm text-[#15803D]">
+            <div className="w-full sm:w-auto min-h-[54px] sm:min-h-[58px] px-5 sm:px-7 py-3 rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] inline-flex items-center justify-center gap-2 text-xs sm:text-sm text-[#15803D]">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Checked in today · Resets in {checkInStatus.hoursLeft}h</span>
             </div>
@@ -373,8 +373,8 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
       {(activePendingDeposit || recentRequests.length > 0) && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {activePendingDeposit && (
-            <section className="lg:col-span-5 rounded-2xl bg-[#FFF8F8] border border-[#991B1B]/30 p-5 sm:p-6 text-center space-y-3.5 shadow-xs">
-              <div className="w-11 h-11 rounded-2xl bg-[#FCE8E8] flex items-center justify-center mx-auto">
+            <section className="lg:col-span-5 rounded-2xl bg-[#F3F8FF] border border-[#991B1B]/30 p-5 sm:p-6 text-center space-y-3.5 shadow-xs">
+              <div className="w-11 h-11 rounded-2xl bg-[#DCEBFF] flex items-center justify-center mx-auto">
                 {pendingRemainingSeconds <= 0 ? (
                   <Clock className="w-5 h-5 text-[#DC2626]" />
                 ) : (
@@ -399,11 +399,8 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                       </span>{' '}
                       prompt for{' '}
                       <span className="text-[#991B1B] tabular-nums">
-                        {formatUGX(activePendingDeposit.chargedAmount ?? activePendingDeposit.amount)}
+                        {formatUGX(activePendingDeposit.amount)}
                       </span>{' '}
-                      {activePendingDeposit.fee
-                        ? `(credits ${formatUGX(activePendingDeposit.amount)} to wallet) `
-                        : ''}
                       was sent
                       {activePendingDeposit.phoneNumber
                         ? ` to ${activePendingDeposit.phoneNumber}`
@@ -415,7 +412,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
               </div>
               {pendingRemainingSeconds > 0 ? (
                 <>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#F2DADA] text-xs text-[#991B1B] tabular-nums">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#CFE0F5] text-xs text-[#991B1B] tabular-nums">
                     <Clock className="w-3.5 h-3.5 shrink-0" />
                     <span>Expires in {formatCountdown(pendingRemainingSeconds)}</span>
                   </div>
@@ -444,7 +441,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
             <section
               className={`${
                 activePendingDeposit ? 'lg:col-span-7' : 'lg:col-span-12'
-              } rounded-2xl bg-white border border-[#F2DADA] p-5 sm:p-6 shadow-xs`}
+              } rounded-2xl bg-white border border-[#CFE0F5] p-5 sm:p-6 shadow-xs`}
             >
               <div className="flex items-center justify-between gap-4 mb-3">
                 <h2 className="font-display text-base sm:text-lg text-[#1A1111]">My requests</h2>
@@ -457,7 +454,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                 </button>
               </div>
 
-              <div className="divide-y divide-[#F5E5E5]">
+              <div className="divide-y divide-[#DCE8F7]">
                 {recentRequests.map((req) => {
                   const isPending = req.status === 'Pending' || req.status === 'Processing';
                   const isFailed = req.status === 'Failed' || req.status === 'Expired';
@@ -483,7 +480,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                             type="button"
                             disabled={checkingTxId === req.id}
                             onClick={() => handleCheckDeposit(req.id)}
-                            className="mt-1 min-h-[34px] px-3.5 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                            className="mt-1 min-h-[34px] px-3.5 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
                           >
                             {checkingTxId === req.id ? 'Checking...' : 'Check payment'}
                           </button>
@@ -493,7 +490,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                             type="button"
                             disabled={checkingTxId === req.id}
                             onClick={() => handleCheckWithdraw(req.id)}
-                            className="mt-1 min-h-[34px] px-3.5 rounded-lg border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                            className="mt-1 min-h-[34px] px-3.5 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
                           >
                             {checkingTxId === req.id ? 'Checking...' : 'Check payout'}
                           </button>
@@ -509,13 +506,6 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                             Net: {formatUGX(req.netAmount)}
                           </p>
                         )}
-                        {req.type === 'Deposit' &&
-                          typeof req.chargedAmount === 'number' &&
-                          req.chargedAmount > req.amount && (
-                            <p className="text-[11px] text-[#6E5656] tabular-nums">
-                              Paid: {formatUGX(req.chargedAmount)}
-                            </p>
-                          )}
                         <p
                           className={`text-xs mt-0.5 ${
                             isFailed
@@ -546,7 +536,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
               Explore Glow
             </h2>
           </div>
-          <span className="w-10 h-10 rounded-xl overflow-hidden border border-[#F2DADA] bg-[#FCE8E8] shrink-0">
+          <span className="w-10 h-10 rounded-xl overflow-hidden border border-[#CFE0F5] bg-[#DCEBFF] shrink-0">
             <img
               src="/src/assets/images/glow_royal_elixir_1797240539327.jpg"
               alt="GLOW UGANDA Beauty Line"
@@ -560,10 +550,10 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
           <button
             type="button"
             onClick={onGoToProducts}
-            className="w-full rounded-2xl bg-white border border-[#F2DADA] hover:border-[#991B1B]/40 p-4 sm:p-5 flex items-center justify-between gap-4 text-left shadow-xs transition-colors cursor-pointer"
+            className="w-full rounded-2xl bg-white border border-[#CFE0F5] hover:border-[#991B1B]/40 p-4 sm:p-5 flex items-center justify-between gap-4 text-left shadow-xs transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-4 min-w-0">
-              <span className="w-14 h-14 rounded-2xl overflow-hidden bg-[#FCE8E8] border border-[#F2DADA] flex items-center justify-center shrink-0">
+              <span className="w-14 h-14 rounded-2xl overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
                 <img
                   src="/src/assets/images/glow_facial_kit_1797240584047.jpg"
                   alt="GLOW UGANDA Skincare Products"
@@ -586,10 +576,10 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
           <button
             type="button"
             onClick={onGoToTeam}
-            className="w-full rounded-2xl bg-white border border-[#F2DADA] hover:border-[#991B1B]/40 p-4 sm:p-5 flex items-center justify-between gap-4 text-left shadow-xs transition-colors cursor-pointer"
+            className="w-full rounded-2xl bg-white border border-[#CFE0F5] hover:border-[#991B1B]/40 p-4 sm:p-5 flex items-center justify-between gap-4 text-left shadow-xs transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-4 min-w-0">
-              <span className="w-12 h-12 rounded-2xl bg-[#FCE8E8] flex items-center justify-center shrink-0">
+              <span className="w-12 h-12 rounded-2xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
                 <Users className="w-6 h-6 text-[#991B1B]" />
               </span>
               <div className="min-w-0">
@@ -609,7 +599,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
       {/* Funding Rules Summary Strip */}
       <section
         aria-label="Platform funding rules"
-        className="rounded-2xl bg-[#FFF8F8] border border-[#F2DADA] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-[#F2DADA]"
+        className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#CFE0F5]"
       >
         <div className="p-4">
           <p className="text-xs text-[#6E5656]">Welcome Bonus</p>
@@ -627,12 +617,6 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
           <p className="text-xs text-[#6E5656]">Minimum Deposit</p>
           <p className="mt-1 font-display text-base sm:text-lg text-[#1A1111] tabular-nums">
             15,000 UGX
-          </p>
-        </div>
-        <div className="p-4">
-          <p className="text-xs text-[#6E5656]">Deposit Fee</p>
-          <p className="mt-1 font-display text-base sm:text-lg text-[#1A1111] tabular-nums">
-            {GLOW_FUNDING_RULES.depositFeePercent}%
           </p>
         </div>
         <div className="p-4">

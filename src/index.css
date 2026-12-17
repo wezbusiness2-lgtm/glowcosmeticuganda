@@ -20,7 +20,7 @@
   body {
     font-family: var(--font-sans);
     font-weight: 700;
-    background-color: #faf7f7;
+    background-color: #e8f3ff;
     color: #1a1111;
     font-feature-settings: "zero" 0;
   }
@@ -73,12 +73,12 @@
 }
 
 .glow-site-bg {
-  background-color: #faf7f7;
+  background-color: #e8f3ff;
   background-image:
-    radial-gradient(1100px 560px at 8% -6%, rgba(252, 232, 232, 0.78) 0%, rgba(252, 232, 232, 0) 64%),
-    radial-gradient(960px 520px at 94% 4%, rgba(246, 222, 222, 0.58) 0%, rgba(246, 222, 222, 0) 62%),
-    radial-gradient(920px 540px at 50% 105%, rgba(253, 236, 236, 0.65) 0%, rgba(253, 236, 236, 0) 68%),
-    radial-gradient(rgba(153, 27, 27, 0.045) 1px, transparent 1px);
+    radial-gradient(1100px 560px at 8% -6%, rgba(186, 224, 255, 0.85) 0%, rgba(186, 224, 255, 0) 64%),
+    radial-gradient(960px 520px at 94% 4%, rgba(191, 219, 254, 0.65) 0%, rgba(191, 219, 254, 0) 62%),
+    radial-gradient(920px 540px at 50% 105%, rgba(219, 234, 254, 0.78) 0%, rgba(219, 234, 254, 0) 68%),
+    radial-gradient(rgba(30, 64, 175, 0.045) 1px, transparent 1px);
   background-size: auto, auto, auto, 26px 26px;
   background-attachment: fixed;
 }
@@ -88,7 +88,7 @@
 }
 
 .glow-rose-surface {
-  background: linear-gradient(165deg, #ffffff 0%, #fdf2f2 100%);
+  background: linear-gradient(165deg, #ffffff 0%, #edf5ff 100%);
 }
 
 ::-webkit-scrollbar {
@@ -97,11 +97,11 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #fdf6f6;
+  background: #eaf3ff;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #e2c6c6;
+  background: #b4ceee;
   border-radius: 9999px;
 }
 

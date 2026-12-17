@@ -35,7 +35,7 @@ const FAQS = [
   },
   {
     q: 'How does daily product income reflect and how do withdrawals work?',
-    a: 'Manual claiming is disabled. All daily income from active 60-day GLOW UGANDA skincare products reflects automatically in your Main Wallet at midnight (00:00 EAT). Deposits carry a 3% service fee paid by the investor on top so your full deposit amount is credited. Withdrawals activate after having a VIP product plan and bonding your withdrawal account (3,000 UGX minimum daily from 9am - 9pm), and you receive the exact net payout after the 15% withdrawal fee.',
+    a: 'Manual claiming is disabled. All daily income from active 60-day GLOW UGANDA skincare products reflects automatically in your Main Wallet at midnight (00:00 EAT). Withdrawals activate after having a VIP product plan and bonding your withdrawal account (3,000 UGX minimum daily from 9am - 9pm), and you receive the exact net payout after the 15% withdrawal fee.',
   },
   {
     q: 'How does the 20-2-1 Referral System work?',
@@ -127,10 +127,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* Row 1: Account Bonding for Withdraw + Account Security */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <section className="lg:col-span-5 rounded-2xl bg-white border border-[#F2DADA] p-4 sm:p-5 shadow-xs space-y-3.5">
+        <section className="lg:col-span-5 rounded-2xl bg-white border border-[#CFE0F5] p-4 sm:p-5 shadow-xs space-y-3.5">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#FCE8E8] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#DCEBFF] flex items-center justify-center shrink-0">
                 <Link2 className="w-4 h-4 text-[#991B1B]" />
               </div>
               <div className="min-w-0">
@@ -149,7 +149,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               className={`px-2.5 py-0.5 rounded-md text-[11px] border shrink-0 ${
                 bonded
                   ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
-                  : 'bg-[#FFF8F8] border-[#F2DADA] text-[#991B1B]'
+                  : 'bg-[#F3F8FF] border-[#CFE0F5] text-[#991B1B]'
               }`}
             >
               {bonded ? 'Bonded & Locked' : 'Not Bonded'}
@@ -157,7 +157,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {bonded ? (
-            <div className="rounded-xl glow-rose-surface border border-[#F2DADA] p-3.5 space-y-2 text-xs">
+            <div className="rounded-xl glow-rose-surface border border-[#CFE0F5] p-3.5 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[#15803D]">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -167,7 +167,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {new Date(bonded.boundAt).toLocaleDateString()}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#F2DADA]">
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#CFE0F5]">
                 <div className="min-w-0">
                   <p className="text-[11px] text-[#6E5656]">Channel</p>
                   <p className="text-[#1A1111] truncate mt-0.5">{bonded.method}</p>
@@ -202,7 +202,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       id="bond-method"
                       value={method}
                       onChange={(e) => setMethod(e.target.value as WithdrawPayoutMethod)}
-                      className="w-full h-10 px-3 rounded-lg bg-[#FFF8F8] border border-[#F2DADA] text-xs text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                      className="w-full h-10 px-3 rounded-lg bg-[#F3F8FF] border border-[#CFE0F5] text-xs text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
                     >
                       <option value="MTN Mobile Money">MTN Mobile Money</option>
                       <option value="Airtel Money">Airtel Money</option>
@@ -221,7 +221,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       value={accountName}
                       onChange={(e) => setAccountName(e.target.value)}
                       placeholder="Registered name"
-                      className="w-full h-10 px-3 rounded-lg bg-[#FFF8F8] border border-[#F2DADA] text-xs text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B]"
+                      className="w-full h-10 px-3 rounded-lg bg-[#F3F8FF] border border-[#CFE0F5] text-xs text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B]"
                     />
                   </div>
                 </div>
@@ -232,8 +232,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       ? 'Bank Account Number'
                       : 'Mobile Money Number (Uganda)'}
                   </label>
-                  <div className="flex items-stretch rounded-lg bg-[#FFF8F8] border border-[#F2DADA] focus-within:border-[#991B1B] overflow-hidden">
-                    <div className="h-10 px-3 bg-[#FDF2F2] border-r border-[#F2DADA] flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-stretch rounded-lg bg-[#F3F8FF] border border-[#CFE0F5] focus-within:border-[#991B1B] overflow-hidden">
+                    <div className="h-10 px-3 bg-[#E8F2FF] border-r border-[#CFE0F5] flex items-center gap-1.5 shrink-0">
                       {method === 'Bank Account' ? (
                         <Landmark className="w-3.5 h-3.5 text-[#991B1B]" />
                       ) : (
@@ -269,10 +269,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
         </section>
 
-        <section className="lg:col-span-7 rounded-3xl bg-white border border-[#F2DADA] p-6 flex flex-col justify-between gap-6 shadow-xs">
+        <section className="lg:col-span-7 rounded-3xl bg-white border border-[#CFE0F5] p-6 flex flex-col justify-between gap-6 shadow-xs">
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#FCE8E8] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#DCEBFF] flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5 text-[#991B1B]" />
               </div>
               <div>
@@ -281,7 +281,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
 
-            <dl className="pt-4 border-t border-[#F2DADA] space-y-3 text-xs">
+            <dl className="pt-4 border-t border-[#CFE0F5] space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-[#6E5656]">Username</dt>
+                <dd className="text-[#1A1111]">{user.fullName}</dd>
+              </div>
               <div className="flex items-center justify-between gap-3">
                 <dt className="text-[#6E5656]">Registered Phone</dt>
                 <dd className="text-[#1A1111] inline-flex items-center gap-2 tabular-nums">
@@ -351,14 +355,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={onExploreProducts}
-            className="min-h-[38px] px-4 rounded-xl border border-[#F2DADA] bg-[#FFF8F8] hover:bg-[#FCE8E8] text-[#991B1B] text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[38px] px-4 rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-[#991B1B] text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Browse Products
           </button>
         </div>
 
         {/* Compact Summary Ledger */}
-        <div className="rounded-2xl bg-white border border-[#F2DADA] grid grid-cols-3 divide-x divide-[#F2DADA] shadow-xs">
+        <div className="rounded-2xl bg-white border border-[#CFE0F5] grid grid-cols-3 divide-x divide-[#CFE0F5] shadow-xs">
           <div className="p-3 sm:p-3.5">
             <p className="text-[11px] text-[#6E5656] truncate">Active Plans</p>
             <p className="mt-0.5 font-display text-base sm:text-xl text-[#1A1111] tabular-nums">
@@ -380,8 +384,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {/* Automatic Midnight Income Notice */}
-        <div className="rounded-xl glow-rose-surface border border-[#F2DADA] px-3.5 py-2.5 flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-[#FCE8E8] flex items-center justify-center shrink-0">
+        <div className="rounded-xl glow-rose-surface border border-[#CFE0F5] px-3.5 py-2.5 flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-lg bg-[#DCEBFF] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-3.5 h-3.5 text-[#991B1B]" />
           </div>
           <p className="text-[11px] sm:text-xs text-[#3F2E2E] leading-snug">
@@ -391,7 +395,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {activePlans.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-[#F2DADA] p-5 text-center space-y-2.5 shadow-xs">
+          <div className="rounded-2xl bg-white border border-[#CFE0F5] p-5 text-center space-y-2.5 shadow-xs">
             <p className="font-display text-base text-[#1A1111]">No active products yet</p>
             <p className="text-xs text-[#6E5656] max-w-md mx-auto">
               Visit the Product page to activate any GLOW UGANDA skincare product and start
@@ -420,7 +424,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               return (
                 <article
                   key={plan.id}
-                  className="rounded-2xl bg-white border border-[#F2DADA] p-4 flex flex-col justify-between gap-3 shadow-xs"
+                  className="rounded-2xl bg-white border border-[#CFE0F5] p-4 flex flex-col justify-between gap-3 shadow-xs"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2.5">
@@ -430,7 +434,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             src={catalogPlan.image}
                             alt={plan.productName}
                             referrerPolicy="no-referrer"
-                            className="w-10 h-10 rounded-xl object-cover border border-[#F2DADA] shrink-0"
+                            className="w-10 h-10 rounded-xl object-cover border border-[#CFE0F5] shrink-0"
                           />
                         )}
                         <div className="min-w-0">
@@ -457,7 +461,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           Day {plan.daysClaimed}/{plan.cycleDays} ({progressPct}%)
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-[#FDF2F2] overflow-hidden border border-[#F2DADA]">
+                      <div className="h-1.5 w-full rounded-full bg-[#E8F2FF] overflow-hidden border border-[#CFE0F5]">
                         <div
                           className="h-full bg-[#991B1B] rounded-full transition-all duration-300"
                           style={{ width: `${progressPct}%` }}
@@ -465,7 +469,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       </div>
                     </div>
 
-                    <dl className="mt-3 pt-2.5 border-t border-[#F5E5E5] grid grid-cols-2 gap-2 text-[11px]">
+                    <dl className="mt-3 pt-2.5 border-t border-[#DCE8F7] grid grid-cols-2 gap-2 text-[11px]">
                       <div>
                         <dt className="text-[#6E5656]">Price</dt>
                         <dd className="text-xs text-[#1A1111] tabular-nums">
@@ -486,7 +490,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       60-Day Cycle Completed
                     </div>
                   ) : (
-                    <div className="min-h-[34px] px-3 rounded-lg bg-[#FFF8F8] border border-[#F2DADA] flex items-center justify-center gap-1.5 text-[11px] text-[#5A4747]">
+                    <div className="min-h-[34px] px-3 rounded-lg bg-[#F3F8FF] border border-[#CFE0F5] flex items-center justify-center gap-1.5 text-[11px] text-[#5A4747]">
                       <Clock className="w-3.5 h-3.5 text-[#991B1B] shrink-0" />
                       <span className="tabular-nums truncate">{nextMidnightLabel}</span>
                     </div>
@@ -512,7 +516,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             href="https://whatsapp.com/channel/0029VbE8F4w2ZjCmOfuMbk2Q"
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-2xl bg-white border border-[#F2DADA] hover:border-[#16A34A]/50 p-4 flex items-center justify-between gap-3 shadow-xs transition-colors"
+            className="rounded-2xl bg-white border border-[#CFE0F5] hover:border-[#16A34A]/50 p-4 flex items-center justify-between gap-3 shadow-xs transition-colors"
           >
             <div className="flex items-center gap-3 min-w-0">
               <span className="w-10 h-10 rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] flex items-center justify-center shrink-0">
@@ -543,7 +547,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             href="https://t.me/+cykem4y79LlhZTU0"
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-2xl bg-white border border-[#F2DADA] hover:border-[#0284C7]/50 p-4 flex items-center justify-between gap-3 shadow-xs transition-colors"
+            className="rounded-2xl bg-white border border-[#CFE0F5] hover:border-[#0284C7]/50 p-4 flex items-center justify-between gap-3 shadow-xs transition-colors"
           >
             <div className="flex items-center gap-3 min-w-0">
               <span className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center shrink-0">
@@ -589,7 +593,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             return (
               <div
                 key={item.q}
-                className="rounded-2xl bg-white border border-[#F2DADA] overflow-hidden shadow-xs"
+                className="rounded-2xl bg-white border border-[#CFE0F5] overflow-hidden shadow-xs"
               >
                 <button
                   type="button"
@@ -604,7 +608,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-5 pb-4 text-xs sm:text-sm text-[#5A4747] leading-relaxed border-t border-[#F5E5E5] pt-3">
+                  <div className="px-5 pb-4 text-xs sm:text-sm text-[#5A4747] leading-relaxed border-t border-[#DCE8F7] pt-3">
                     {item.a}
                   </div>
                 )}

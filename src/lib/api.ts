@@ -1,5 +1,6 @@
 import type {
   AdminChatThread,
+  AdminObpayScanResult,
   AdminOverviewResponse,
   ChatMessage,
   InvestorChatState,
@@ -232,6 +233,11 @@ export const glowApi = {
       return data;
     },
     getOverview: () => glowApi.admin.request<AdminOverviewResponse>('/api/admin/overview'),
+    scanObpay: (obpayId?: string) =>
+      glowApi.admin.request<AdminObpayScanResult>('/api/admin/obpay/scan', {
+        method: 'POST',
+        body: JSON.stringify(obpayId?.trim() ? { obpayId: obpayId.trim() } : {}),
+      }),
     claimReferralMilestone: (milestoneId: string) =>
       glowApi.admin.request<AdminOverviewResponse>(
         `/api/admin/referrals/milestones/${encodeURIComponent(milestoneId)}/claim`,

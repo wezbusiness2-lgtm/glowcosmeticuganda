@@ -345,7 +345,7 @@ export const DepositModal: React.FC<{
             </div>
             <div className="flex justify-between">
               <span className="text-[#6E5656]">Gateway</span>
-              <span className="text-[#1A1111]">{pendingTx.gatewayProvider || 'OBPay'}</span>
+              <span className="text-[#1A1111]">{pendingTx.gatewayProvider || 'PesaJet'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#6E5656]">Approval Window</span>
@@ -378,7 +378,7 @@ export const DepositModal: React.FC<{
           {!isTerminalBad && (
             <div className="space-y-2">
               <p className="text-xs text-[#6E5656]">
-                Automatically checking {pendingTx.gatewayProvider || 'OBPay'} confirmation every
+                Automatically checking {pendingTx.gatewayProvider || 'PesaJet'} confirmation every
                 few seconds...
               </p>
               <button
@@ -762,7 +762,7 @@ export const WithdrawModal: React.FC<{
           {!isFailed && (
             <div className="space-y-2">
               <p className="text-xs text-[#6E5656]">
-                Automatically checking {pendingTx.gatewayProvider || 'OBPay'} payout completion
+                Automatically checking {pendingTx.gatewayProvider || 'PesaJet'} payout completion
                 every few seconds...
               </p>
               <button

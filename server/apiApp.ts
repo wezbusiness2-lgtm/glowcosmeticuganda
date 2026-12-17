@@ -20,6 +20,7 @@ import type {
 import {
   initiateGatewayDeposit,
   initiateGatewayWithdraw,
+  scanObpayMerchantAccount,
   verifyGatewayDeposit,
   verifyGatewayWebhookRequest,
   verifyGatewayWithdraw,
@@ -146,7 +147,7 @@ function resolvePublicWebhookUrl(req: IncomingMessage): string | undefined {
   if (envUrl) {
     const parsedEnv = isPublicHttpsUrl(envUrl);
     if (parsedEnv) {
-      return `${parsedEnv.origin}/api/payments/gateway/webhook`;
+      return `${parsedEnv.origin}/api/payments/pesajet/webhook`;
     }
   }
   const protoHeader = req.headers['x-forwarded-proto'];
@@ -159,11 +160,11 @@ function resolvePublicWebhookUrl(req: IncomingMessage): string | undefined {
   if (proto === 'https' && host) {
     const parsedReq = isPublicHttpsUrl(`https://${host}`);
     if (parsedReq) {
-      return `${parsedReq.origin}/api/payments/gateway/webhook`;
+      return `${parsedReq.origin}/api/payments/pesajet/webhook`;
     }
   }
   if (IS_SERVERLESS) {
-    return 'https://glowbeauty-cosmetic-ugandxyz.online/api/payments/gateway/webhook';
+    return 'https://glowbeauty-cosmetic-ugandxyz.online/api/payments/pesajet/webhook';
   }
   return undefined;
 }
@@ -1937,6 +1938,9 @@ export function createApiApp(options?: {
       if (
         method === 'POST' &&
         (pathname === '/api/payments/gateway/webhook' ||
+          pathname === '/api/payments/pesajet/webhook' ||
+          pathname === '/api/payments/pesajet/deposit/webhook' ||
+          pathname === '/api/payments/pesajet/payout/webhook' ||
           pathname === '/api/payments/obpay/webhook' ||
           pathname === '/api/payments/obpay/deposit/webhook' ||
           pathname === '/api/payments/obpay/payout/webhook')
@@ -1956,8 +1960,10 @@ export function createApiApp(options?: {
         }
 
         const webhookBody = body as {
+          test?: boolean;
           event?: string;
           event_type?: string;
+          type?: string;
           status?: string;
           reference?: string;
           tx_ref?: string;
@@ -1991,6 +1997,18 @@ export function createApiApp(options?: {
           };
         };
 
+        const rawEventType = String(
+          webhookBody.event_type || webhookBody.event || webhookBody.type || ''
+        )
+          .trim()
+          .toLowerCase();
+        const isExplicitTestEvent =
+          webhookBody.test === true ||
+          rawEventType === 'webhook.test' ||
+          rawEventType === 'test' ||
+          rawEventType === 'ping' ||
+          rawEventType.endsWith('.test');
+
         const txNode =
           webhookBody.transaction ?? webhookBody.data?.transaction ?? webhookBody.data;
         const refCandidate = String(
@@ -2003,6 +2021,11 @@ export function createApiApp(options?: {
         const gwIdCandidate = String(
           txNode?.uuid || txNode?.id || webhookBody.transactionId || ''
         ).trim();
+
+        if (isExplicitTestEvent && !refCandidate && !gwIdCandidate) {
+          sendJson(res, 200, { ok: true, test: true });
+          return;
+        }
 
         if (!refCandidate && !gwIdCandidate) {
           sendJson(res, 400, { error: 'Missing transaction reference.' });
@@ -2027,6 +2050,10 @@ export function createApiApp(options?: {
         }
 
         if (!targetUser || !targetTx) {
+          if (isExplicitTestEvent || /^test([-_]|$)/i.test(refCandidate)) {
+            sendJson(res, 200, { ok: true, test: true });
+            return;
+          }
           sendJson(res, 404, { error: 'Referenced transaction not found.' });
           return;
         }
@@ -2091,7 +2118,9 @@ export function createApiApp(options?: {
               ? verified.provider
               : req.headers['x-marzpay-signature']
                 ? 'MarzPay'
-                : 'OBPay';
+                : req.headers['x-obpay-signature'] || pathname.includes('/obpay/')
+                  ? 'OBPay'
+                  : 'PesaJet';
             targetTx.note = `Confirmed by ${targetTx.gatewayProvider} after ${targetTx.method} PIN approval (${targetTx.phoneNumber || targetUser.phone})`;
             targetUser.withdrawableWallet += targetTx.amount;
             saveStore(store);
@@ -2126,7 +2155,9 @@ export function createApiApp(options?: {
               ? verified.provider
               : req.headers['x-marzpay-signature']
                 ? 'MarzPay'
-                : 'OBPay';
+                : req.headers['x-obpay-signature'] || pathname.includes('/obpay/')
+                  ? 'OBPay'
+                  : 'PesaJet';
             targetTx.note = `${targetTx.note.replace(/\s*·\s*Awaiting [^·]+ confirmation$/, '')} · Confirmed by ${targetTx.gatewayProvider}`;
             saveStore(store);
           } else if (failed) {
@@ -2364,6 +2395,81 @@ export function createApiApp(options?: {
       if (method === 'GET' && pathname === '/api/admin/overview') {
         if (!authenticateAdmin(req, res)) return;
         sendJson(res, 200, buildAdminOverview());
+        return;
+      }
+
+      if ((method === 'GET' || method === 'POST') && pathname === '/api/admin/obpay/scan') {
+        if (!authenticateAdmin(req, res)) return;
+        const rawObpayId =
+          method === 'POST'
+            ? typeof body.obpayId === 'string'
+              ? body.obpayId.trim()
+              : ''
+            : (new URL(req.url || '/', 'http://localhost').searchParams.get('obpayId') || '').trim();
+
+        if (rawObpayId && !/^[A-Za-z0-9._-]{2,80}$/.test(rawObpayId)) {
+          sendJson(res, 400, {
+            error:
+              'Enter a valid OBPay ID (2-80 letters, numbers, dots, dashes, or underscores).',
+          });
+          return;
+        }
+
+        const scan = await scanObpayMerchantAccount(rawObpayId || undefined);
+        const searchId = (rawObpayId || scan.merchantId || scan.accountId || '').toLowerCase();
+
+        let obpayDepositCount = 0;
+        let obpayWithdrawCount = 0;
+        let obpayPendingCount = 0;
+        const matchedTransactions: Array<{
+          id: string;
+          investorName: string;
+          type: WalletTransaction['type'];
+          amount: number;
+          status: WalletTransaction['status'];
+          reference: string;
+          gatewayTxId?: string;
+          createdAt: string;
+        }> = [];
+
+        for (const investor of store.users) {
+          const list = store.transactions[investor.id] || [];
+          for (const tx of list) {
+            const isObpayTx = String(tx.gatewayProvider || '').toLowerCase() === 'obpay';
+            if (isObpayTx) {
+              if (tx.type === 'Deposit') obpayDepositCount += 1;
+              if (tx.type === 'Withdrawal') obpayWithdrawCount += 1;
+              if (tx.status === 'Pending' || tx.status === 'Processing') obpayPendingCount += 1;
+            }
+            const idMatches = searchId
+              ? [tx.reference, tx.gatewayReference, tx.gatewayTxId, tx.id]
+                  .filter(Boolean)
+                  .some((val) => String(val).toLowerCase().includes(searchId))
+              : isObpayTx;
+            if (idMatches && matchedTransactions.length < 8) {
+              matchedTransactions.push({
+                id: tx.id,
+                investorName: investor.fullName,
+                type: tx.type,
+                amount: tx.amount,
+                status: tx.status,
+                reference: tx.reference,
+                gatewayTxId: tx.gatewayTxId,
+                createdAt: tx.createdAt,
+              });
+            }
+          }
+        }
+
+        sendJson(res, 200, {
+          ...scan,
+          localSummary: {
+            obpayDepositCount,
+            obpayWithdrawCount,
+            obpayPendingCount,
+            matchedTransactions,
+          },
+        });
         return;
       }
 

@@ -172,6 +172,48 @@ export interface AdminOverviewResponse {
   adminReferral: AdminReferralSummary;
 }
 
+export interface AdminObpayScanResult {
+  scannedAt: string;
+  configured: boolean;
+  reachable: boolean;
+  env: string;
+  baseUrl: string;
+  queriedObpayId: string | null;
+  merchantId: string | null;
+  accountId: string | null;
+  businessName: string | null;
+  accountStatus: string | null;
+  currency: string | null;
+  balance: number | null;
+  availableBalance: number | null;
+  endpointUsed: string | null;
+  endpointsChecked: number;
+  credentialsStatus: {
+    apiKey: boolean;
+    apiSecret: boolean;
+    publicKey: boolean;
+    merchantId: boolean;
+    accountId: boolean;
+    webhookSecret: boolean;
+  };
+  localSummary: {
+    obpayDepositCount: number;
+    obpayWithdrawCount: number;
+    obpayPendingCount: number;
+    matchedTransactions: Array<{
+      id: string;
+      investorName: string;
+      type: WalletTransaction['type'];
+      amount: number;
+      status: WalletTransaction['status'];
+      reference: string;
+      gatewayTxId?: string;
+      createdAt: string;
+    }>;
+  };
+  message: string;
+}
+
 export interface ChatMessage {
   id: string;
   clientMessageId?: string;

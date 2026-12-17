@@ -10,6 +10,7 @@ import {
   Lock,
   MessageCircle,
   RefreshCw,
+  ScanSearch,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -19,6 +20,7 @@ import {
   Unlock,
   UserX,
   Users,
+  Wallet,
 } from 'lucide-react';
 import {
   GLOW_FUNDING_RULES,
@@ -27,7 +29,11 @@ import {
   formatUGX,
 } from '../data/glowPlans';
 import { getAdminToken, glowApi } from '../lib/api';
-import type { AdminInvestorSummary, AdminOverviewResponse } from '../types/glow';
+import type {
+  AdminInvestorSummary,
+  AdminObpayScanResult,
+  AdminOverviewResponse,
+} from '../types/glow';
 import { AdminLiveChatPanel } from './AdminLiveChatPanel';
 
 interface AdminConsoleViewProps {
@@ -70,6 +76,25 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
   const [showResetModal, setShowResetModal] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
 
+  const [obpayScanIdInput, setObpayScanIdInput] = useState('');
+  const [obpayScanResult, setObpayScanResult] = useState<AdminObpayScanResult | null>(null);
+  const [obpayScanning, setObpayScanning] = useState(false);
+  const [obpayScanError, setObpayScanError] = useState<string | null>(null);
+  const [copiedObpayField, setCopiedObpayField] = useState<'merchant' | 'account' | null>(null);
+
+  const runObpayScan = async (targetId?: string) => {
+    setObpayScanning(true);
+    setObpayScanError(null);
+    try {
+      const scan = await glowApi.admin.scanObpay(targetId);
+      setObpayScanResult(scan);
+    } catch (err) {
+      setObpayScanError(err instanceof Error ? err.message : 'Unable to scan OBPay account.');
+    } finally {
+      setObpayScanning(false);
+    }
+  };
+
   const fetchOverview = async () => {
     setLoadingOverview(true);
     setActionError(null);
@@ -77,6 +102,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
       const data = await glowApi.admin.getOverview();
       setOverview(data);
       setAuthenticated(true);
+      void runObpayScan();
     } catch (err) {
       setAuthenticated(false);
       setOverview(null);
@@ -134,6 +160,19 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
     glowApi.admin.logout();
     setAuthenticated(false);
     setOverview(null);
+    setObpayScanResult(null);
+  };
+
+  const handleCopyObpayId = async (value: string, field: 'merchant' | 'account') => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedObpayField(field);
+      setTimeout(() => {
+        setCopiedObpayField((prev) => (prev === field ? null : prev));
+      }, 2200);
+    } catch {
+      // Ignore clipboard failure
+    }
   };
 
   const showNotice = (msg: string) => {
@@ -886,6 +925,241 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                       {formatUGX(overview?.metrics.totalWithdraw ?? 0)}
                     </p>
                   </div>
+                </section>
+
+                {/* Automatic OBPay Merchant Account Scanner */}
+                <section
+                  aria-label="OBPay Merchant Account Scan"
+                  className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-5 shadow-xs"
+                >
+                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div className="flex items-start gap-3.5">
+                      <span className="w-11 h-11 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
+                        <ScanSearch className="w-5 h-5 text-[#991B1B]" />
+                      </span>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="font-display text-lg sm:text-xl text-[#1A1111]">
+                            OBPay Merchant Account Scan
+                          </h2>
+                          {obpayScanResult && (
+                            <span
+                              className={`px-2.5 py-0.5 rounded-md text-[11px] border ${
+                                obpayScanResult.reachable
+                                  ? 'bg-[#ECFDF3] border-[#BBF7D0] text-[#15803D]'
+                                  : obpayScanResult.configured
+                                    ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]'
+                                    : 'bg-[#F3F8FF] border-[#CFE0F5] text-[#6E5656]'
+                              }`}
+                            >
+                              {obpayScanResult.reachable
+                                ? 'Gateway Reachable'
+                                : obpayScanResult.configured
+                                  ? 'Configured (Unreachable)'
+                                  : 'OBPay Not Configured'}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#6E5656] mt-0.5">
+                          Automatically scans OBPay merchant IDs, account status, and wallet balance
+                          {obpayScanResult?.scannedAt
+                            ? ` · Last scan ${new Date(obpayScanResult.scannedAt).toLocaleTimeString()}`
+                            : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void runObpayScan(obpayScanIdInput);
+                      }}
+                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+                    >
+                      <input
+                        type="text"
+                        value={obpayScanIdInput}
+                        onChange={(e) => setObpayScanIdInput(e.target.value)}
+                        placeholder="Optional OBPay ID (Merchant / Account / Ref)"
+                        className="h-10 sm:w-64 px-3.5 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-xs text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={obpayScanning}
+                        className="min-h-[40px] px-4 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${obpayScanning ? 'animate-spin' : ''}`} />
+                        <span>{obpayScanning ? 'Scanning OBPay...' : 'Scan OBPay ID'}</span>
+                      </button>
+                    </form>
+                  </div>
+
+                  {obpayScanError && (
+                    <div className="rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] px-4 py-2.5 text-xs text-[#B91C1C]">
+                      {obpayScanError}
+                    </div>
+                  )}
+
+                  {obpayScanResult && (
+                    <div className="space-y-4">
+                      <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] px-4 py-3 text-xs text-[#3F2E2E] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <span>{obpayScanResult.message}</span>
+                        <span className="text-[#6E5656] tabular-nums shrink-0">
+                          Env: {obpayScanResult.env.toUpperCase()}
+                          {obpayScanResult.endpointUsed ? ` · ${obpayScanResult.endpointUsed}` : ''}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        <div className="rounded-2xl bg-[#F8FBFF] border border-[#CFE0F5] p-4">
+                          <p className="text-[11px] text-[#6E5656] uppercase tracking-wider">
+                            OBPay Merchant ID
+                          </p>
+                          <div className="mt-1.5 flex items-center justify-between gap-2">
+                            <p className="font-display text-sm sm:text-base text-[#1A1111] tabular-nums truncate">
+                              {obpayScanResult.merchantId || 'Not detected'}
+                            </p>
+                            {obpayScanResult.merchantId && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopyObpayId(obpayScanResult.merchantId!, 'merchant')
+                                }
+                                className="px-2 py-1 rounded-lg bg-white border border-[#CFE0F5] text-[11px] text-[#991B1B] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                              >
+                                {copiedObpayField === 'merchant' ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-[#15803D]" />
+                                    <span className="text-[#15803D]">Copied</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" />
+                                    <span>Copy</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="rounded-2xl bg-[#F8FBFF] border border-[#CFE0F5] p-4">
+                          <p className="text-[11px] text-[#6E5656] uppercase tracking-wider">
+                            OBPay Account ID
+                          </p>
+                          <div className="mt-1.5 flex items-center justify-between gap-2">
+                            <p className="font-display text-sm sm:text-base text-[#1A1111] tabular-nums truncate">
+                              {obpayScanResult.accountId || 'Not detected'}
+                            </p>
+                            {obpayScanResult.accountId && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopyObpayId(obpayScanResult.accountId!, 'account')
+                                }
+                                className="px-2 py-1 rounded-lg bg-white border border-[#CFE0F5] text-[11px] text-[#991B1B] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                              >
+                                {copiedObpayField === 'account' ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-[#15803D]" />
+                                    <span className="text-[#15803D]">Copied</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" />
+                                    <span>Copy</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="rounded-2xl bg-[#F8FBFF] border border-[#CFE0F5] p-4">
+                          <p className="text-[11px] text-[#6E5656] uppercase tracking-wider">
+                            Merchant Profile
+                          </p>
+                          <p className="mt-1.5 font-display text-sm sm:text-base text-[#1A1111] truncate">
+                            {obpayScanResult.businessName || 'GLOW UGANDA'}
+                          </p>
+                          <p className="text-[11px] text-[#6E5656] mt-0.5 truncate">
+                            {obpayScanResult.accountStatus
+                              ? `Status: ${obpayScanResult.accountStatus}`
+                              : obpayScanResult.baseUrl}
+                          </p>
+                        </div>
+
+                        <div className="rounded-2xl bg-[#F8FBFF] border border-[#CFE0F5] p-4">
+                          <p className="text-[11px] text-[#6E5656] uppercase tracking-wider inline-flex items-center gap-1">
+                            <Wallet className="w-3 h-3 text-[#991B1B]" />
+                            <span>OBPay Balance</span>
+                          </p>
+                          <p className="mt-1.5 font-display text-sm sm:text-base text-[#15803D] tabular-nums">
+                            {obpayScanResult.balance !== null
+                              ? `${obpayScanResult.balance.toLocaleString('en-US')} ${obpayScanResult.currency || 'UGX'}`
+                              : 'Unavailable'}
+                          </p>
+                          <p className="text-[11px] text-[#6E5656] mt-0.5 tabular-nums">
+                            {obpayScanResult.localSummary.obpayDepositCount} dep ·{' '}
+                            {obpayScanResult.localSummary.obpayWithdrawCount} wd ·{' '}
+                            {obpayScanResult.localSummary.obpayPendingCount} pending
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[11px]">
+                        {[
+                          ['OBPAY_API_KEY', obpayScanResult.credentialsStatus.apiKey],
+                          ['OBPAY_API_SECRET', obpayScanResult.credentialsStatus.apiSecret],
+                          ['OBPAY_PUBLIC_KEY', obpayScanResult.credentialsStatus.publicKey],
+                          ['OBPAY_MERCHANT_ID', obpayScanResult.credentialsStatus.merchantId],
+                          ['OBPAY_ACCOUNT_ID', obpayScanResult.credentialsStatus.accountId],
+                          ['Webhook Secret', obpayScanResult.credentialsStatus.webhookSecret],
+                        ].map(([label, ok]) => (
+                          <div
+                            key={String(label)}
+                            className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 ${
+                              ok
+                                ? 'bg-[#ECFDF3] border-[#BBF7D0] text-[#15803D]'
+                                : 'bg-[#F8FBFF] border-[#DCE8F7] text-[#6E5656]'
+                            }`}
+                          >
+                            <span className="truncate">{label}</span>
+                            <span className="font-medium shrink-0">{ok ? 'Set' : 'Missing'}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {obpayScanResult.localSummary.matchedTransactions.length > 0 && (
+                        <div className="rounded-2xl border border-[#CFE0F5] divide-y divide-[#DCE8F7]">
+                          <div className="px-4 py-2.5 bg-[#F3F8FF] text-xs text-[#3F2E2E]">
+                            Matched OBPay Transactions (
+                            {obpayScanResult.localSummary.matchedTransactions.length})
+                          </div>
+                          {obpayScanResult.localSummary.matchedTransactions.map((tx) => (
+                            <div
+                              key={tx.id}
+                              className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <span className="text-[#1A1111] font-medium">
+                                  {tx.investorName}
+                                </span>{' '}
+                                <span className="text-[#6E5656]">
+                                  · {tx.type} · {tx.reference}
+                                  {tx.gatewayTxId ? ` (${tx.gatewayTxId})` : ''}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                                <span className="text-[#1A1111]">{formatUGX(Math.abs(tx.amount))}</span>
+                                <span className="text-[#6E5656]">{tx.status}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </section>
 
                 {/* Investor Account Management */}

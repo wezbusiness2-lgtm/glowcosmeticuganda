@@ -19,6 +19,23 @@ export interface GatewayInitiateResult {
   message: string;
 }
 
+interface PesaJetConfig {
+  env: string;
+  apiKey: string;
+  apiSecret: string | null;
+  publicKey: string | null;
+  merchantId: string | null;
+  webhookSecret: string | null;
+  depositWebhookSecret: string | null;
+  payoutWebhookSecret: string | null;
+  depositCallbackUrl: string | null;
+  payoutCallbackUrl: string | null;
+  baseUrl: string;
+  collectUrl: string | null;
+  payoutUrl: string | null;
+  verifyUrl: string | null;
+}
+
 interface ObpayConfig {
   env: string;
   apiKey: string;
@@ -69,6 +86,80 @@ function isAllowedGatewayHttpsUrl(rawUrl: string): boolean {
     return false;
   }
   return true;
+}
+
+function getPesaJetConfig(): PesaJetConfig | null {
+  const apiKey =
+    process.env.PESAJET_API_KEY?.trim() ||
+    process.env.PESAJET_SECRET_KEY?.trim() ||
+    process.env.PESAJET_PUBLIC_KEY?.trim();
+  if (!apiKey || apiKey.length < 6) {
+    return null;
+  }
+
+  const rawSecret = (process.env.PESAJET_API_SECRET || process.env.PESAJET_SECRET_KEY)?.trim() || null;
+  const apiSecret = rawSecret && rawSecret !== apiKey ? rawSecret : null;
+
+  const rawBaseUrl = process.env.PESAJET_BASE_URL?.trim() || 'https://api.pesajet.com/v1';
+  const normalizedBaseUrl = rawBaseUrl.replace(/\/+$/, '');
+  if (!isAllowedGatewayHttpsUrl(normalizedBaseUrl)) {
+    return null;
+  }
+
+  const collectUrl = process.env.PESAJET_COLLECT_URL?.trim() || null;
+  const payoutUrl = process.env.PESAJET_PAYOUT_URL?.trim() || null;
+  const verifyUrl = process.env.PESAJET_VERIFY_URL?.trim() || null;
+  const depositCallbackUrl = process.env.PESAJET_DEPOSIT_CALLBACK_URL?.trim() || null;
+  const payoutCallbackUrl = process.env.PESAJET_PAYOUT_CALLBACK_URL?.trim() || null;
+
+  if (collectUrl && !isAllowedGatewayHttpsUrl(collectUrl)) return null;
+  if (payoutUrl && !isAllowedGatewayHttpsUrl(payoutUrl)) return null;
+  if (verifyUrl && !isAllowedGatewayHttpsUrl(verifyUrl)) return null;
+
+  const inferredEnv = apiKey.startsWith('pk_test_') || apiKey.startsWith('sk_test_') ? 'sandbox' : 'live';
+
+  return {
+    env: process.env.PESAJET_ENV?.trim() || inferredEnv,
+    apiKey,
+    apiSecret,
+    publicKey: process.env.PESAJET_PUBLIC_KEY?.trim() || null,
+    merchantId:
+      process.env.PESAJET_MERCHANT_ID?.trim() || process.env.PESAJET_BUSINESS_ID?.trim() || null,
+    webhookSecret: process.env.PESAJET_WEBHOOK_SECRET?.trim() || null,
+    depositWebhookSecret: process.env.PESAJET_DEPOSIT_WEBHOOK_SECRET?.trim() || null,
+    payoutWebhookSecret: process.env.PESAJET_PAYOUT_WEBHOOK_SECRET?.trim() || null,
+    depositCallbackUrl:
+      depositCallbackUrl && isAllowedGatewayHttpsUrl(depositCallbackUrl)
+        ? depositCallbackUrl
+        : null,
+    payoutCallbackUrl:
+      payoutCallbackUrl && isAllowedGatewayHttpsUrl(payoutCallbackUrl)
+        ? payoutCallbackUrl
+        : null,
+    baseUrl: normalizedBaseUrl,
+    collectUrl,
+    payoutUrl,
+    verifyUrl,
+  };
+}
+
+function getPesaJetHeaders(cfg: PesaJetConfig): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: /^(Bearer|Basic)\s+/i.test(cfg.apiKey) ? cfg.apiKey : `Bearer ${cfg.apiKey}`,
+    'X-API-Key': cfg.apiKey,
+  };
+  if (cfg.apiSecret) {
+    headers['X-API-Secret'] = cfg.apiSecret;
+  }
+  if (cfg.publicKey) {
+    headers['X-Public-Key'] = cfg.publicKey;
+  }
+  if (cfg.merchantId) {
+    headers['X-Merchant-Id'] = cfg.merchantId;
+  }
+  return headers;
 }
 
 function getObpayConfig(): ObpayConfig | null {
@@ -279,12 +370,14 @@ function extractGatewayErrorMessage(payload: unknown, fallback: string): string 
 }
 
 export function isPaymentGatewayConfigured(): boolean {
+  const pesajet = getPesaJetConfig();
   const obpay = getObpayConfig();
   const marz = getMarzConfig();
   const flw = getFlwSecret();
   const custom = getCustomGatewayConfig();
   return Boolean(
-    obpay ||
+    pesajet ||
+      obpay ||
       marz ||
       flw ||
       (custom.apiKey && (custom.collectUrl || custom.verifyUrl || custom.payoutUrl))
@@ -430,6 +523,84 @@ async function fetchObpayTransaction(
   return null;
 }
 
+async function fetchPesaJetTransaction(
+  pesajet: PesaJetConfig,
+  tx: WalletTransaction,
+  fallbackPath: 'collections' | 'disbursements'
+): Promise<{
+  ok: boolean;
+  uuid?: string;
+  status: string;
+  amount?: number;
+  currency?: string;
+  message?: string;
+} | null> {
+  const headers = getPesaJetHeaders(pesajet);
+  const endpoints: string[] = [];
+  const v1Root = pesajet.baseUrl.endsWith('/v1') ? pesajet.baseUrl : `${pesajet.baseUrl}/v1`;
+
+  if (pesajet.verifyUrl) {
+    const target = new URL(pesajet.verifyUrl);
+    if (tx.gatewayReference) target.searchParams.set('reference', tx.gatewayReference);
+    else target.searchParams.set('reference', tx.reference);
+    if (tx.gatewayTxId) target.searchParams.set('transactionId', tx.gatewayTxId);
+    endpoints.push(target.toString());
+  } else {
+    if (tx.gatewayTxId) {
+      endpoints.push(`${v1Root}/payments/${encodeURIComponent(tx.gatewayTxId)}`);
+      endpoints.push(`${v1Root}/transactions/${encodeURIComponent(tx.gatewayTxId)}`);
+      endpoints.push(`${v1Root}/${fallbackPath}/${encodeURIComponent(tx.gatewayTxId)}`);
+    }
+    if (tx.gatewayReference) {
+      endpoints.push(`${v1Root}/payments?reference=${encodeURIComponent(tx.gatewayReference)}`);
+      endpoints.push(`${v1Root}/transactions?reference=${encodeURIComponent(tx.gatewayReference)}`);
+      endpoints.push(`${v1Root}/transactions/${encodeURIComponent(tx.gatewayReference)}`);
+    }
+    endpoints.push(`${v1Root}/transactions?reference=${encodeURIComponent(tx.reference)}`);
+  }
+
+  for (const endpoint of endpoints) {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      headers,
+    });
+    if (res.status === 404 || res.status === 405) {
+      continue;
+    }
+
+    const payload = (await res.json().catch(() => ({}))) as ObpayEnvelope;
+    const listMatch = Array.isArray(payload.data?.transactions)
+      ? payload.data?.transactions.find(
+          (item) =>
+            (tx.gatewayTxId &&
+              (item.uuid === tx.gatewayTxId ||
+                String(item.id ?? '') === tx.gatewayTxId ||
+                String(item.transaction_id ?? '') === tx.gatewayTxId)) ||
+            (tx.gatewayReference &&
+              (item.reference === tx.gatewayReference || item.tx_ref === tx.gatewayReference)) ||
+            item.reference === tx.reference ||
+            item.tx_ref === tx.reference
+        )
+      : undefined;
+
+    const node = payload.data?.transaction ?? payload.transaction ?? listMatch ?? payload.data;
+    const txStatus = String(node?.status || '').toLowerCase();
+    const wrapperFailed =
+      payload.success === false || String(payload.status || '').toLowerCase() === 'error';
+
+    return {
+      ok: res.ok && !wrapperFailed,
+      uuid: extractObpayTxId(payload, node) ?? tx.gatewayTxId,
+      status: txStatus,
+      amount: extractGatewayAmount(node?.amount),
+      currency: extractGatewayCurrency(node?.amount, node?.currency),
+      message: typeof payload.message === 'string' ? payload.message : undefined,
+    };
+  }
+
+  return null;
+}
+
 export async function initiateGatewayDeposit(params: {
   tx: WalletTransaction;
   email?: string;
@@ -437,13 +608,128 @@ export async function initiateGatewayDeposit(params: {
   fullName: string;
   callbackUrl?: string;
 }): Promise<GatewayInitiateResult> {
+  const pesajet = getPesaJetConfig();
   const obpay = getObpayConfig();
   const marz = getMarzConfig();
   const intlPhone = toUganda256(params.phoneNumber);
   const plusPhone = toUgandaPlus256(params.phoneNumber);
   const network = params.tx.method.includes('Airtel') ? 'AIRTEL' : 'MTN';
+  const pesajetProvider = network === 'AIRTEL' ? 'airtel' : 'mtn';
 
   const chargeAmount = params.tx.chargedAmount ?? params.tx.amount;
+
+  if (pesajet) {
+    const gwReference = params.tx.gatewayReference || crypto.randomUUID();
+    const callbackUrl =
+      pesajet.depositCallbackUrl ||
+      (params.callbackUrl && isAllowedGatewayHttpsUrl(params.callbackUrl)
+        ? params.callbackUrl
+        : undefined);
+    const v1Root = pesajet.baseUrl.endsWith('/v1') ? pesajet.baseUrl : `${pesajet.baseUrl}/v1`;
+    const collectEndpoints = pesajet.collectUrl
+      ? [pesajet.collectUrl]
+      : [
+          `${v1Root}/collections`,
+          `${v1Root}/payments`,
+          `${v1Root}/collect`,
+        ];
+
+    try {
+      let res: Response | null = null;
+      for (const endpoint of collectEndpoints) {
+        const attempt = await fetch(endpoint, {
+          method: 'POST',
+          headers: getPesaJetHeaders(pesajet),
+          body: JSON.stringify({
+            amount: chargeAmount,
+            currency: 'UGX',
+            phoneNumber: plusPhone,
+            phone_number: intlPhone,
+            provider: pesajetProvider,
+            network,
+            reference: gwReference,
+            description: `GLOW UGANDA Deposit ${params.tx.reference}`,
+            customer_name: params.fullName,
+            environment: pesajet.env,
+            ...(pesajet.merchantId ? { merchant_id: pesajet.merchantId } : {}),
+            ...(callbackUrl ? { callback_url: callbackUrl, webhook_url: callbackUrl } : {}),
+          }),
+        });
+        res = attempt;
+        if (attempt.status !== 404 && attempt.status !== 405) {
+          break;
+        }
+      }
+
+      if (!res) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'PesaJet',
+          gatewayReference: gwReference,
+          message: 'PesaJet collection endpoint could not be reached.',
+        };
+      }
+
+      const data = (await res.json().catch(() => ({}))) as ObpayEnvelope;
+      const wrapperError =
+        data.success === false || String(data.status || '').toLowerCase() === 'error';
+
+      if (!res.ok || wrapperError) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'PesaJet',
+          gatewayReference: gwReference,
+          message: extractGatewayErrorMessage(
+            data,
+            'PesaJet could not send the mobile money PIN prompt.'
+          ),
+        };
+      }
+
+      const txNode = extractObpayTxNode(data);
+      const gwTxId = extractObpayTxId(data, txNode);
+      const gwStatus = String(txNode?.status || '').toLowerCase();
+
+      if (isFailedStatus(gwStatus)) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'PesaJet',
+          gatewayTxId: gwTxId,
+          gatewayReference: gwReference,
+          immediateStatus: 'failed',
+          message: extractGatewayErrorMessage(
+            data,
+            'PesaJet declined the mobile money deposit request.'
+          ),
+        };
+      }
+
+      const immediateConfirmed = isConfirmedStatus(gwStatus);
+
+      return {
+        configured: true,
+        accepted: true,
+        provider: 'PesaJet',
+        gatewayTxId: gwTxId,
+        gatewayReference: gwReference,
+        immediateStatus: immediateConfirmed ? 'confirmed' : 'pending',
+        message: immediateConfirmed
+          ? 'Mobile money deposit confirmed automatically by PesaJet.'
+          : 'Mobile money PIN prompt sent automatically by PesaJet.',
+      };
+    } catch {
+      return {
+        configured: true,
+        accepted: false,
+        provider: 'PesaJet',
+        gatewayReference: gwReference,
+        message: 'Unable to reach PesaJet payment gateway.',
+      };
+    }
+  }
 
   if (obpay) {
     const gwReference = params.tx.gatewayReference || crypto.randomUUID();
@@ -749,7 +1035,7 @@ export async function initiateGatewayDeposit(params: {
   return {
     configured: false,
     accepted: true,
-    provider: 'OBPay',
+    provider: 'PesaJet',
     message: 'Awaiting mobile money PIN confirmation.',
   };
 }
@@ -835,6 +1121,71 @@ async function fetchMarzTransaction(
 }
 
 export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<GatewayCheckResult> {
+  const pesajet = getPesaJetConfig();
+  if (pesajet) {
+    if (!tx.gatewayTxId && !tx.gatewayReference && !tx.reference) {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'PesaJet',
+        message: 'Waiting for PesaJet transaction reference.',
+      };
+    }
+    try {
+      const result = await fetchPesaJetTransaction(pesajet, tx, 'collections');
+      if (!result) {
+        return {
+          configured: true,
+          outcome: 'pending',
+          provider: 'PesaJet',
+          gatewayTxId: tx.gatewayTxId,
+          message: 'Waiting for customer PIN confirmation on phone...',
+        };
+      }
+
+      const confirmedStatus = isConfirmedStatus(result.status);
+      const expectedCharge = tx.chargedAmount ?? tx.amount;
+      const currencyOk = !result.currency || result.currency === 'UGX';
+      const amountOk = result.amount === undefined || result.amount >= expectedCharge;
+
+      if (result.ok && confirmedStatus && currencyOk && amountOk) {
+        return {
+          configured: true,
+          outcome: 'confirmed',
+          provider: 'PesaJet',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: 'PesaJet confirmed mobile money PIN payment.',
+        };
+      }
+
+      if (isFailedStatus(result.status)) {
+        return {
+          configured: true,
+          outcome: 'failed',
+          provider: 'PesaJet',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: result.message || 'Mobile money PIN confirmation failed or was cancelled.',
+        };
+      }
+
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'PesaJet',
+        gatewayTxId: result.uuid ?? tx.gatewayTxId,
+        message: 'Waiting for customer PIN confirmation on phone...',
+      };
+    } catch {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'PesaJet',
+        gatewayTxId: tx.gatewayTxId,
+        message: 'Could not reach PesaJet to verify PIN confirmation yet.',
+      };
+    }
+  }
+
   const obpay = getObpayConfig();
   if (obpay) {
     if (!tx.gatewayTxId && !tx.gatewayReference && !tx.reference) {
@@ -1097,9 +1448,9 @@ export async function verifyGatewayDeposit(tx: WalletTransaction): Promise<Gatew
   return {
     configured: false,
     outcome: 'pending',
-    provider: 'OBPay',
+    provider: 'PesaJet',
     message:
-      'Deposit remains pending until confirmed by OBPay after mobile money PIN approval.',
+      'Deposit remains pending until confirmed by PesaJet after mobile money PIN approval.',
   };
 }
 
@@ -1108,9 +1459,134 @@ export async function initiateGatewayWithdraw(params: {
   bondedAccount: BoundWithdrawAccount;
   callbackUrl?: string;
 }): Promise<GatewayInitiateResult> {
+  const pesajet = getPesaJetConfig();
   const obpay = getObpayConfig();
   const marz = getMarzConfig();
   const netAmount = params.tx.netAmount ?? Math.abs(params.tx.amount);
+
+  if (pesajet) {
+    if (params.bondedAccount.method === 'Bank Account') {
+      return {
+        configured: true,
+        accepted: false,
+        provider: 'PesaJet',
+        message:
+          'Automated PesaJet payouts currently support MTN Mobile Money and Airtel Money accounts.',
+      };
+    }
+
+    const gwReference = params.tx.gatewayReference || crypto.randomUUID();
+    const callbackUrl =
+      pesajet.payoutCallbackUrl ||
+      (params.callbackUrl && isAllowedGatewayHttpsUrl(params.callbackUrl)
+        ? params.callbackUrl
+        : undefined);
+    const network = params.bondedAccount.method.includes('Airtel') ? 'AIRTEL' : 'MTN';
+    const pesajetProvider = network === 'AIRTEL' ? 'airtel' : 'mtn';
+    const intlPhone = toUganda256(params.bondedAccount.accountNumber);
+    const plusPhone = toUgandaPlus256(params.bondedAccount.accountNumber);
+    const v1Root = pesajet.baseUrl.endsWith('/v1') ? pesajet.baseUrl : `${pesajet.baseUrl}/v1`;
+
+    const payoutEndpoints = pesajet.payoutUrl
+      ? [pesajet.payoutUrl]
+      : [
+          `${v1Root}/disbursements`,
+          `${v1Root}/payouts`,
+          `${v1Root}/transfers`,
+          `${v1Root}/disburse`,
+        ];
+
+    try {
+      let res: Response | null = null;
+      for (const endpoint of payoutEndpoints) {
+        const attempt = await fetch(endpoint, {
+          method: 'POST',
+          headers: getPesaJetHeaders(pesajet),
+          body: JSON.stringify({
+            amount: netAmount,
+            currency: 'UGX',
+            phoneNumber: plusPhone,
+            phone_number: intlPhone,
+            account_number: intlPhone,
+            account_name: params.bondedAccount.accountName,
+            provider: pesajetProvider,
+            network,
+            reference: gwReference,
+            description: `GLOW UGANDA Payout ${params.tx.reference}`,
+            environment: pesajet.env,
+            ...(pesajet.merchantId ? { merchant_id: pesajet.merchantId } : {}),
+            ...(callbackUrl ? { callback_url: callbackUrl, webhook_url: callbackUrl } : {}),
+          }),
+        });
+        res = attempt;
+        if (attempt.status !== 404 && attempt.status !== 405) {
+          break;
+        }
+      }
+
+      if (!res) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'PesaJet',
+          gatewayReference: gwReference,
+          message: 'PesaJet payout endpoint could not be reached.',
+        };
+      }
+
+      const data = (await res.json().catch(() => ({}))) as ObpayEnvelope;
+      const wrapperError =
+        data.success === false || String(data.status || '').toLowerCase() === 'error';
+
+      if (!res.ok || wrapperError) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'PesaJet',
+          gatewayReference: gwReference,
+          message: extractGatewayErrorMessage(data, 'PesaJet declined withdrawal payout.'),
+        };
+      }
+
+      const txNode = extractObpayTxNode(data);
+      const gwTxId = extractObpayTxId(data, txNode);
+      const gwStatus = String(txNode?.status || '').toLowerCase();
+
+      if (isFailedStatus(gwStatus)) {
+        return {
+          configured: true,
+          accepted: false,
+          provider: 'PesaJet',
+          gatewayTxId: gwTxId,
+          gatewayReference: gwReference,
+          immediateStatus: 'failed',
+          message: extractGatewayErrorMessage(data, 'PesaJet reported withdrawal payout failed.'),
+        };
+      }
+
+      const immediateConfirmed = isConfirmedStatus(gwStatus);
+
+      return {
+        configured: true,
+        accepted: true,
+        provider: 'PesaJet',
+        gatewayTxId: gwTxId,
+        gatewayReference: gwReference,
+        immediateStatus: immediateConfirmed ? 'confirmed' : 'pending',
+        message: immediateConfirmed
+          ? 'Withdrawal payout sent and completed automatically by PesaJet.'
+          : 'Withdrawal sent automatically via PesaJet and awaiting completion.',
+      };
+    } catch {
+      return {
+        configured: true,
+        accepted: false,
+        provider: 'PesaJet',
+        gatewayReference: gwReference,
+        message: 'Unable to reach PesaJet payout gateway.',
+      };
+    }
+  }
 
   if (obpay) {
     if (params.bondedAccount.method === 'Bank Account') {
@@ -1445,12 +1921,76 @@ export async function initiateGatewayWithdraw(params: {
   return {
     configured: false,
     accepted: true,
-    provider: 'OBPay',
-    message: 'Withdrawal submitted and awaiting OBPay confirmation.',
+    provider: 'PesaJet',
+    message: 'Withdrawal submitted and awaiting PesaJet confirmation.',
   };
 }
 
 export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<GatewayCheckResult> {
+  const pesajet = getPesaJetConfig();
+  if (pesajet) {
+    if (!tx.gatewayTxId && !tx.gatewayReference && !tx.reference) {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'PesaJet',
+        message: 'Withdrawal is processing with PesaJet...',
+      };
+    }
+    try {
+      const result = await fetchPesaJetTransaction(pesajet, tx, 'disbursements');
+      if (!result) {
+        return {
+          configured: true,
+          outcome: 'pending',
+          provider: 'PesaJet',
+          gatewayTxId: tx.gatewayTxId,
+          message: 'Withdrawal is still processing with PesaJet...',
+        };
+      }
+
+      const expectedNet = tx.netAmount ?? Math.abs(tx.amount);
+      const currencyOk = !result.currency || result.currency === 'UGX';
+      const amountOk = result.amount === undefined || result.amount >= expectedNet;
+
+      if (result.ok && currencyOk && amountOk && isConfirmedStatus(result.status)) {
+        return {
+          configured: true,
+          outcome: 'confirmed',
+          provider: 'PesaJet',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: 'PesaJet confirmed withdrawal payout completed.',
+        };
+      }
+
+      if (isFailedStatus(result.status)) {
+        return {
+          configured: true,
+          outcome: 'failed',
+          provider: 'PesaJet',
+          gatewayTxId: result.uuid ?? tx.gatewayTxId,
+          message: result.message || 'PesaJet reported withdrawal payout failed.',
+        };
+      }
+
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'PesaJet',
+        gatewayTxId: result.uuid ?? tx.gatewayTxId,
+        message: 'Withdrawal is still processing with PesaJet...',
+      };
+    } catch {
+      return {
+        configured: true,
+        outcome: 'pending',
+        provider: 'PesaJet',
+        gatewayTxId: tx.gatewayTxId,
+        message: 'Unable to reach PesaJet to check payout status yet.',
+      };
+    }
+  }
+
   const obpay = getObpayConfig();
   if (obpay) {
     if (!tx.gatewayTxId && !tx.gatewayReference && !tx.reference) {
@@ -1690,8 +2230,8 @@ export async function verifyGatewayWithdraw(tx: WalletTransaction): Promise<Gate
   return {
     configured: false,
     outcome: 'pending',
-    provider: 'OBPay',
-    message: 'Withdrawal remains processing until confirmed by OBPay.',
+    provider: 'PesaJet',
+    message: 'Withdrawal remains processing until confirmed by PesaJet.',
   };
 }
 
@@ -1710,20 +2250,34 @@ function verifyHmacOrSecret(
   if (!secret) return false;
   const candidate = Array.isArray(headerVal) ? headerVal[0] : headerVal;
   if (typeof candidate !== 'string' || !candidate.trim()) return false;
-  if (safeEqualStrings(candidate.trim(), secret)) return true;
-  const cleanSig = candidate.replace(/^sha256=/i, '').trim().toLowerCase();
-  const expectedHmac = crypto
+  const trimmed = candidate.trim();
+  if (safeEqualStrings(trimmed, secret)) return true;
+  const cleanSig = trimmed.replace(/^sha256=/i, '').trim();
+  const expectedHex = crypto
     .createHmac('sha256', secret)
     .update(rawBody)
     .digest('hex')
     .toLowerCase();
-  return safeEqualStrings(cleanSig, expectedHmac);
+  if (safeEqualStrings(cleanSig.toLowerCase(), expectedHex)) return true;
+  const expectedBase64 = crypto.createHmac('sha256', secret).update(rawBody).digest('base64');
+  return safeEqualStrings(cleanSig, expectedBase64);
 }
 
 export function verifyGatewayWebhookRequest(params: {
   headers: Record<string, string | string[] | undefined>;
   rawBody: string;
 }): { configured: boolean; valid: boolean } {
+  const pesajetCfg = getPesaJetConfig();
+  const pesajetWebhookSecret =
+    pesajetCfg?.webhookSecret || process.env.PESAJET_WEBHOOK_SECRET?.trim() || null;
+  const pesajetDepositSecret =
+    pesajetCfg?.depositWebhookSecret || process.env.PESAJET_DEPOSIT_WEBHOOK_SECRET?.trim() || null;
+  const pesajetPayoutSecret =
+    pesajetCfg?.payoutWebhookSecret || process.env.PESAJET_PAYOUT_WEBHOOK_SECRET?.trim() || null;
+  const pesajetSecrets = [pesajetWebhookSecret, pesajetDepositSecret, pesajetPayoutSecret].filter(
+    (s): s is string => Boolean(s)
+  );
+
   const obpayCfg = getObpayConfig();
   const obpayWebhookSecret =
     obpayCfg?.webhookSecret || process.env.OBPAY_WEBHOOK_SECRET?.trim() || null;
@@ -1739,8 +2293,28 @@ export function verifyGatewayWebhookRequest(params: {
   const flwHash = getFlwWebhookHash();
   const customSecret = getCustomGatewayConfig().webhookSecret;
 
-  if (obpaySecrets.length === 0 && !marzWebhookSecret && !flwHash && !customSecret) {
+  if (
+    pesajetSecrets.length === 0 &&
+    obpaySecrets.length === 0 &&
+    !marzWebhookSecret &&
+    !flwHash &&
+    !customSecret
+  ) {
     return { configured: false, valid: false };
+  }
+
+  const pesajetCandidates = customSecret ? [...pesajetSecrets, customSecret] : pesajetSecrets;
+  for (const secret of pesajetCandidates) {
+    if (
+      verifyHmacOrSecret(params.headers['x-pesajet-signature'], secret, params.rawBody) ||
+      verifyHmacOrSecret(params.headers['pesajet-signature'], secret, params.rawBody) ||
+      verifyHmacOrSecret(params.headers['x-signature'], secret, params.rawBody) ||
+      verifyHmacOrSecret(params.headers['x-webhook-signature'], secret, params.rawBody) ||
+      verifyHmacOrSecret(params.headers['x-webhook-secret'], secret, params.rawBody) ||
+      verifyHmacOrSecret(params.headers['x-gateway-signature'], secret, params.rawBody)
+    ) {
+      return { configured: true, valid: true };
+    }
   }
 
   const obpayCandidates = customSecret ? [...obpaySecrets, customSecret] : obpaySecrets;
@@ -1783,3 +2357,283 @@ export function verifyGatewayWebhookRequest(params: {
 
   return { configured: true, valid: false };
 }
+
+export interface ObpayMerchantScanResult {
+  scannedAt: string;
+  configured: boolean;
+  reachable: boolean;
+  env: string;
+  baseUrl: string;
+  queriedObpayId: string | null;
+  merchantId: string | null;
+  accountId: string | null;
+  businessName: string | null;
+  accountStatus: string | null;
+  currency: string | null;
+  balance: number | null;
+  availableBalance: number | null;
+  endpointUsed: string | null;
+  endpointsChecked: number;
+  credentialsStatus: {
+    apiKey: boolean;
+    apiSecret: boolean;
+    publicKey: boolean;
+    merchantId: boolean;
+    accountId: boolean;
+    webhookSecret: boolean;
+  };
+  message: string;
+}
+
+function pickFirstString(sources: Array<Record<string, unknown> | undefined>, keys: string[]): string | null {
+  for (const src of sources) {
+    if (!src || typeof src !== 'object') continue;
+    for (const key of keys) {
+      const val = src[key];
+      if (typeof val === 'string' && val.trim()) {
+        return val.trim();
+      }
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        return String(val);
+      }
+    }
+  }
+  return null;
+}
+
+function pickFirstNumber(sources: Array<Record<string, unknown> | undefined>, keys: string[]): number | null {
+  for (const src of sources) {
+    if (!src || typeof src !== 'object') continue;
+    for (const key of keys) {
+      const parsed = extractGatewayAmount(src[key]);
+      if (parsed !== undefined) {
+        return parsed;
+      }
+    }
+  }
+  return null;
+}
+
+export async function scanObpayMerchantAccount(targetObpayId?: string): Promise<ObpayMerchantScanResult> {
+  const scannedAt = new Date().toISOString();
+  const obpay = getObpayConfig();
+  const envName = process.env.OBPAY_ENV?.trim() || 'live';
+  const rawBaseUrl = process.env.OBPAY_BASE_URL?.trim() || 'https://api.obpay.online/api/v1';
+  const envMerchantId = process.env.OBPAY_MERCHANT_ID?.trim() || null;
+  const envAccountId = process.env.OBPAY_ACCOUNT_ID?.trim() || null;
+  const cleanTargetId =
+    typeof targetObpayId === 'string' && /^[A-Za-z0-9._-]{2,80}$/.test(targetObpayId.trim())
+      ? targetObpayId.trim()
+      : null;
+
+  const credentialsStatus = {
+    apiKey: Boolean(process.env.OBPAY_API_KEY?.trim() || process.env.OBPAY_PUBLIC_KEY?.trim()),
+    apiSecret: Boolean((process.env.OBPAY_API_SECRET || process.env.OBPAY_SECRET_KEY)?.trim()),
+    publicKey: Boolean(process.env.OBPAY_PUBLIC_KEY?.trim()),
+    merchantId: Boolean(envMerchantId),
+    accountId: Boolean(envAccountId),
+    webhookSecret: Boolean(
+      process.env.OBPAY_WEBHOOK_SECRET?.trim() ||
+        process.env.OBPAY_DEPOSIT_WEBHOOK_SECRET?.trim() ||
+        process.env.OBPAY_PAYOUT_WEBHOOK_SECRET?.trim()
+    ),
+  };
+
+  if (!obpay) {
+    return {
+      scannedAt,
+      configured: false,
+      reachable: false,
+      env: envName,
+      baseUrl: isAllowedGatewayHttpsUrl(rawBaseUrl) ? rawBaseUrl.replace(/\/+$/, '') : 'Not set',
+      queriedObpayId: cleanTargetId,
+      merchantId: envMerchantId,
+      accountId: envAccountId,
+      businessName: null,
+      accountStatus: null,
+      currency: null,
+      balance: null,
+      availableBalance: null,
+      endpointUsed: null,
+      endpointsChecked: 0,
+      credentialsStatus,
+      message: credentialsStatus.apiKey
+        ? 'OBPay base URL is invalid or blocked (must be a public HTTPS URL).'
+        : 'OBPay API credentials are not configured on the server yet (OBPAY_API_KEY missing).',
+    };
+  }
+
+  const lookupId = cleanTargetId || obpay.merchantId || obpay.accountId || null;
+  const candidateUrls: string[] = [
+    `${obpay.baseUrl}/merchant`,
+    `${obpay.baseUrl}/merchant/profile`,
+    `${obpay.baseUrl}/account`,
+    `${obpay.baseUrl}/accounts`,
+    `${obpay.baseUrl}/balance`,
+    `${obpay.baseUrl}/wallets`,
+    `${obpay.baseUrl}/me`,
+  ];
+
+  if (lookupId) {
+    const encodedId = encodeURIComponent(lookupId);
+    candidateUrls.push(`${obpay.baseUrl}/merchants/${encodedId}`);
+    candidateUrls.push(`${obpay.baseUrl}/accounts/${encodedId}`);
+    candidateUrls.push(`${obpay.baseUrl}/merchant?merchant_id=${encodedId}`);
+  }
+
+  let detectedMerchantId = obpay.merchantId;
+  let detectedAccountId = obpay.accountId;
+  let businessName: string | null = null;
+  let accountStatus: string | null = null;
+  let currency: string | null = null;
+  let balance: number | null = null;
+  let availableBalance: number | null = null;
+  let endpointUsed: string | null = null;
+  let reachable = false;
+  let lastHttpStatus: number | null = null;
+  let lastMessage: string | null = null;
+  let endpointsChecked = 0;
+
+  for (const endpoint of candidateUrls) {
+    endpointsChecked += 1;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        headers: getObpayHeaders(obpay),
+        signal: AbortSignal.timeout(8000),
+      });
+      lastHttpStatus = res.status;
+
+      if (res.status === 404 || res.status === 405) {
+        continue;
+      }
+
+      const payload = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!res.ok) {
+        lastMessage = extractGatewayErrorMessage(payload, `OBPay returned HTTP ${res.status}.`);
+        if (res.status === 401 || res.status === 403) {
+          reachable = true;
+          break;
+        }
+        continue;
+      }
+
+      reachable = true;
+      endpointUsed = endpoint.replace(obpay.baseUrl, '') || '/';
+
+      const dataNode =
+        payload?.data && typeof payload.data === 'object'
+          ? (payload.data as Record<string, unknown>)
+          : undefined;
+      const merchantNode =
+        (payload?.merchant && typeof payload.merchant === 'object'
+          ? (payload.merchant as Record<string, unknown>)
+          : undefined) ||
+        (dataNode?.merchant && typeof dataNode.merchant === 'object'
+          ? (dataNode.merchant as Record<string, unknown>)
+          : undefined);
+      const accountNode =
+        (payload?.account && typeof payload.account === 'object'
+          ? (payload.account as Record<string, unknown>)
+          : undefined) ||
+        (dataNode?.account && typeof dataNode.account === 'object'
+          ? (dataNode.account as Record<string, unknown>)
+          : undefined) ||
+        (Array.isArray(dataNode?.accounts) &&
+        dataNode.accounts[0] &&
+        typeof dataNode.accounts[0] === 'object'
+          ? (dataNode.accounts[0] as Record<string, unknown>)
+          : undefined);
+      const walletNode =
+        (payload?.wallet && typeof payload.wallet === 'object'
+          ? (payload.wallet as Record<string, unknown>)
+          : undefined) ||
+        (dataNode?.wallet && typeof dataNode.wallet === 'object'
+          ? (dataNode.wallet as Record<string, unknown>)
+          : undefined);
+
+      const sources = [merchantNode, accountNode, walletNode, dataNode, payload ?? undefined];
+
+      detectedMerchantId =
+        detectedMerchantId ||
+        pickFirstString(sources, [
+          'merchant_id',
+          'merchantId',
+          'obpay_merchant_id',
+          'business_id',
+          'businessId',
+          'id',
+        ]);
+      detectedAccountId =
+        detectedAccountId ||
+        pickFirstString(sources, ['account_id', 'accountId', 'wallet_id', 'walletId']);
+      businessName =
+        businessName ||
+        pickFirstString(sources, [
+          'business_name',
+          'businessName',
+          'merchant_name',
+          'merchantName',
+          'account_name',
+          'accountName',
+          'name',
+        ]);
+      accountStatus =
+        accountStatus ||
+        pickFirstString(sources, ['account_status', 'accountStatus', 'kyc_status', 'status']);
+      currency =
+        currency ||
+        pickFirstString(sources, ['currency', 'default_currency', 'wallet_currency'])?.toUpperCase() ||
+        null;
+      balance =
+        balance ?? pickFirstNumber(sources, ['balance', 'wallet_balance', 'total_balance', 'amount']);
+      availableBalance =
+        availableBalance ??
+        pickFirstNumber(sources, ['available_balance', 'availableBalance', 'withdrawable_balance']);
+
+      if (detectedMerchantId && (balance !== null || businessName !== null)) {
+        break;
+      }
+    } catch {
+      lastMessage = 'Unable to reach OBPay API host from server.';
+    }
+  }
+
+  let message: string;
+  if (endpointUsed) {
+    message = detectedMerchantId
+      ? `Scanned OBPay merchant account (${detectedMerchantId}) via ${endpointUsed}.`
+      : `Connected to OBPay via ${endpointUsed}; inspect detected account details below.`;
+  } else if (reachable && (lastHttpStatus === 401 || lastHttpStatus === 403)) {
+    message = lastMessage || 'OBPay server responded, but API credentials were rejected.';
+  } else if (reachable) {
+    message = lastMessage || 'OBPay server responded without merchant profile details.';
+  } else {
+    message =
+      lastMessage ||
+      (lastHttpStatus === 404
+        ? 'OBPay merchant profile endpoints returned 404; showing configured environment IDs.'
+        : 'Unable to reach OBPay API during merchant account scan.');
+  }
+
+  return {
+    scannedAt,
+    configured: true,
+    reachable,
+    env: obpay.env,
+    baseUrl: obpay.baseUrl,
+    queriedObpayId: cleanTargetId,
+    merchantId: detectedMerchantId,
+    accountId: detectedAccountId,
+    businessName,
+    accountStatus,
+    currency: currency || (balance !== null ? 'UGX' : null),
+    balance,
+    availableBalance,
+    endpointUsed,
+    endpointsChecked,
+    credentialsStatus,
+    message,
+  };
+}
+

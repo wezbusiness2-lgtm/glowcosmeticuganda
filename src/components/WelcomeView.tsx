@@ -16,12 +16,12 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const [posterError, setPosterError] = useState(false);
 
   return (
-    <div className="min-h-screen glow-site-bg text-[#1A1111] flex flex-col">
+    <div className="min-h-screen glow-auth-bg text-[#0F172A] flex flex-col">
       {/* Top Bar: 3 clean zones */}
-      <header className="w-full border-b border-[#CFE0F5] bg-white/95 backdrop-blur-md">
+      <header className="w-full border-b border-[#D6E4F0] bg-white/95 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-8">
           <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-            <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] shrink-0">
+            <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#E0EEFF] border border-[#D6E4F0] shrink-0">
               <img
                 src="/src/assets/images/glow_vitamin_c_serum_1797237758880.jpg"
                 alt="GLOW UGANDA"
@@ -29,23 +29,23 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 className="w-full h-full object-cover"
               />
             </span>
-            <span className="font-display text-base sm:text-lg tracking-[0.12em] text-[#991B1B] whitespace-nowrap shrink-0">
+            <span className="font-display font-bold text-base sm:text-lg tracking-[0.06em] text-[#0D3B73] whitespace-nowrap shrink-0">
               GLOW UGANDA
             </span>
           </div>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm text-[#5A4747]">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#475569]">
             <button
               type="button"
               onClick={onContinueToSignIn}
-              className="hover:text-[#991B1B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hover:text-[#0D3B73] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Sign in
             </button>
             <button
               type="button"
               onClick={onContinueToRegister}
-              className="hover:text-[#991B1B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hover:text-[#0D3B73] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Create account
             </button>
@@ -54,7 +54,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           <button
             type="button"
             onClick={onContinueToRegister}
-            className="min-h-[40px] px-4 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs sm:text-sm whitespace-nowrap shrink-0 cursor-pointer transition-all duration-150"
+            className="min-h-[40px] px-4 rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-xs sm:text-sm whitespace-nowrap shrink-0 cursor-pointer transition-all duration-150 shadow-xs"
           >
             Register now
           </button>
@@ -66,19 +66,21 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 items-stretch">
           {/* Attached Glow Cosmetic Products Seasonal Poster */}
           <div className="lg:col-span-6 flex items-center justify-center">
-            <div className="w-full max-w-md lg:max-w-none rounded-3xl overflow-hidden border border-[#CFE0F5] bg-[#F3F8FF] shadow-sm relative aspect-[4/5]">
+            <div className="w-full max-w-md lg:max-w-none rounded-[28px] overflow-hidden border border-white/40 bg-[#F0F7FF] shadow-lg relative aspect-[4/5]">
               {!posterError ? (
                 <img
                   src={GLOW_WELCOME_POSTER}
-                  alt="Glow Cosmetic Products — Mind, Body, Glow Merry Christmas and Happy New Year Showcase"
+                  alt="Glow Cosmetic Products — Mind, Body, Glow Showcase"
                   referrerPolicy="no-referrer"
                   onError={() => setPosterError(true)}
                   className="w-full h-full object-cover object-center"
                 />
               ) : (
                 <div className="w-full h-full glow-rose-surface flex flex-col items-center justify-center p-8 text-center space-y-3">
-                  <p className="font-display text-2xl text-[#991B1B]">GLOW Cosmetic Products</p>
-                  <p className="text-sm text-[#5A4747]">
+                  <p className="font-display font-bold text-2xl text-[#0D3B73]">
+                    GLOW Cosmetic Products
+                  </p>
+                  <p className="text-sm text-[#64748B]">
                     Mind, Body, Glow — Wishing You Glowing Beauty All Season Long
                   </p>
                 </div>
@@ -88,15 +90,15 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
           {/* Editorial Welcome & Registration Entry */}
           <div className="lg:col-span-6 flex flex-col justify-center">
-            <div className="rounded-3xl bg-white border border-[#CFE0F5] p-6 sm:p-9 space-y-6 shadow-xs">
+            <div className="rounded-[28px] bg-white border border-white/70 p-6 sm:p-9 space-y-6 shadow-[0_20px_50px_rgba(9,55,115,0.18)]">
               <div className="space-y-3">
-                <p className="text-xs sm:text-sm text-[#991B1B]">
+                <p className="text-xs sm:text-sm font-semibold text-[#1267DC]">
                   Glow Cosmetic Products · Mind, Body, Glow
                 </p>
-                <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.65rem] text-[#1A1111] tracking-tight leading-[1.15] text-balance">
+                <h1 className="font-display font-bold text-3xl sm:text-4xl lg:text-[2.65rem] text-[#0D3B73] tracking-tight leading-[1.15] text-balance">
                   Wishing You Glowing Beauty &amp; Daily Returns
                 </h1>
-                <p className="text-sm sm:text-base text-[#5A4747] leading-relaxed">
+                <p className="text-sm sm:text-base text-[#64748B] leading-relaxed">
                   Welcome to GLOW UGANDA. Create your member account to receive a{' '}
                   {GLOW_FUNDING_RULES.welcomeBonus.toLocaleString('en-US')} UGX Welcome Bonus, claim
                   200 UGX daily check-ins, and explore 60-day skincare product plans across Uganda.
@@ -104,8 +106,8 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               </div>
 
               {referralCode && (
-                <p className="text-xs sm:text-sm text-[#15803D] border-t border-[#CFE0F5] pt-4 tabular-nums">
-                  Invitation code <span className="tracking-wider">{referralCode}</span> will be
+                <p className="text-xs sm:text-sm font-medium text-[#15803D] border-t border-[#E2ECF7] pt-4 tabular-nums">
+                  Invitation code <span className="tracking-wider font-semibold">{referralCode}</span> will be
                   applied automatically on registration.
                 </p>
               )}
@@ -114,7 +116,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 <button
                   type="button"
                   onClick={onContinueToRegister}
-                  className="w-full min-h-[52px] px-6 rounded-2xl glow-primary-gradient hover:brightness-110 active:scale-[0.99] text-white text-sm sm:text-base inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-all duration-150"
+                  className="w-full min-h-[52px] px-6 rounded-2xl glow-green-gradient hover:brightness-105 active:scale-[0.99] text-white font-semibold text-sm sm:text-base inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-all duration-150 shadow-[0_6px_16px_rgba(22,163,74,0.28)]"
                 >
                   <span>Continue to Registration</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
@@ -123,13 +125,13 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 <button
                   type="button"
                   onClick={onContinueToSignIn}
-                  className="w-full min-h-[48px] px-6 rounded-2xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-[#991B1B] text-sm inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors duration-150"
+                  className="w-full min-h-[48px] px-6 rounded-2xl border border-[#CBD5E1] bg-[#F8FBFF] hover:bg-[#E0EEFF] text-[#0D3B73] font-semibold text-sm inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors duration-150"
                 >
                   Already have an account? Sign in
                 </button>
               </div>
 
-              <div className="pt-4 border-t border-[#CFE0F5] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E5656]">
+              <div className="pt-4 border-t border-[#E2ECF7] flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
                 <span>GLOW UGANDA</span>
                 <span>Kampala, Uganda</span>
               </div>

@@ -66,24 +66,24 @@ export const TeamView: React.FC<TeamViewProps> = ({
       {/* 1. Hero Community Banner (GLOW UGANDA Skincare Beauty Edition) */}
       <section
         aria-label="GLOW UGANDA Community Referral Banner"
-        className="relative rounded-3xl overflow-hidden border border-[#CFE0F5] bg-[#450A0A] min-h-[188px] sm:min-h-[210px] flex items-center shadow-xs"
+        className="relative rounded-3xl overflow-hidden border border-[#D6E4F0] bg-[#093D82] min-h-[188px] sm:min-h-[210px] flex items-center shadow-xs"
       >
         <img
           src="/src/assets/images/glow_body_hamper_1797240585562.jpg"
           alt="GLOW UGANDA Community Collection"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-55"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-50"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#3B0808]/95 via-[#580E0E]/85 to-[#7F1D1D]/45" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#093D82]/95 via-[#0D53B5]/85 to-[#2589F5]/45" />
 
         <div className="relative z-10 p-6 sm:p-8 max-w-xl space-y-2">
-          <p className="text-[11px] sm:text-xs tracking-[0.2em] text-[#FECACA] uppercase">
+          <p className="text-[11px] sm:text-xs font-semibold tracking-[0.18em] text-[#BAE6FD] uppercase">
             GLOW COMMUNITY
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl text-white leading-tight text-balance">
+          <h1 className="font-display font-bold text-2xl sm:text-3xl text-white leading-tight text-balance">
             Build your Glow community
           </h1>
-          <p className="text-xs sm:text-sm text-[#FEE2E2] leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#E0F2FE] leading-relaxed">
             Invite friends, grow your team and follow your referral rewards across 20%, 2%, and 1%
             plus Team Milestone Bonuses when your team deposits and buys VIP products.
           </p>
@@ -93,30 +93,30 @@ export const TeamView: React.FC<TeamViewProps> = ({
       {/* 2. Your Invitation Link Card */}
       <section
         aria-label="Your invitation link"
-        className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs"
+        className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 space-y-4 shadow-xs"
       >
         <div className="flex items-center gap-4">
-          <span className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
-            <Users className="w-6 h-6 text-[#991B1B]" />
+          <span className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-[#E0EEFF] flex items-center justify-center shrink-0">
+            <Users className="w-6 h-6 text-[#1267DC]" />
           </span>
           <div className="min-w-0">
-            <h2 className="font-display text-lg sm:text-xl text-[#1A1111]">
+            <h2 className="font-display font-bold text-lg sm:text-xl text-[#0D3B73]">
               Your invitation link
             </h2>
-            <p className="text-xs sm:text-sm text-[#6E5656] mt-0.5">
+            <p className="text-xs sm:text-sm text-[#64748B] mt-0.5">
               Share this link to invite new members
             </p>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-3.5 sm:p-4 flex items-center justify-between gap-3">
-          <p className="text-xs sm:text-sm text-[#1A1111] tabular-nums break-all leading-snug min-w-0">
+        <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-3.5 sm:p-4 flex items-center justify-between gap-3">
+          <p className="text-xs sm:text-sm text-[#0F172A] tabular-nums break-all leading-snug min-w-0">
             {inviteLink}
           </p>
           <button
             type="button"
             onClick={() => handleCopy(inviteLink, 'link')}
-            className="min-h-[44px] px-4 sm:px-5 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs sm:text-sm inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all duration-150 cursor-pointer"
+            className="min-h-[44px] px-4 sm:px-5 rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all duration-150 cursor-pointer shadow-xs"
           >
             {copiedType === 'link' ? (
               <>
@@ -133,14 +133,16 @@ export const TeamView: React.FC<TeamViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
-          <p className="text-[#6E5656]">
+          <p className="text-[#64748B]">
             Invitation Code:{' '}
-            <span className="text-[#991B1B] tabular-nums tracking-wider">{user.referralCode}</span>
+            <span className="font-semibold text-[#1267DC] tabular-nums tracking-wider">
+              {user.referralCode}
+            </span>
           </p>
           <button
             type="button"
             onClick={() => handleCopy(user.referralCode, 'code')}
-            className="text-[#991B1B] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            className="font-medium text-[#1267DC] hover:underline inline-flex items-center gap-1 cursor-pointer"
           >
             {copiedType === 'code' ? (
               <>
@@ -160,21 +162,21 @@ export const TeamView: React.FC<TeamViewProps> = ({
       {/* 3. Team & Commission Summary Card */}
       <section
         aria-label="Team and commission totals"
-        className="rounded-3xl bg-white border border-[#CFE0F5] p-4 sm:p-5 shadow-xs"
+        className="rounded-3xl bg-white border border-[#D6E4F0] p-4 sm:p-5 shadow-xs"
       >
         <div className="grid grid-cols-2 gap-3.5 sm:gap-4">
-          <div className="rounded-2xl glow-rose-surface border border-[#CFE0F5] p-4 sm:p-5">
-            <p className="font-display text-2xl sm:text-3xl text-[#991B1B] tabular-nums">
+          <div className="rounded-2xl glow-rose-surface border border-[#D6E4F0] p-4 sm:p-5">
+            <p className="font-display font-bold text-2xl sm:text-3xl text-[#0D3B73] tabular-nums">
               {team.length}
             </p>
-            <p className="mt-1.5 text-xs sm:text-sm text-[#6E5656]">Total team members</p>
+            <p className="mt-1.5 text-xs sm:text-sm text-[#64748B]">Total team members</p>
           </div>
 
-          <div className="rounded-2xl glow-rose-surface border border-[#CFE0F5] p-4 sm:p-5">
-            <p className="font-display text-2xl sm:text-3xl text-[#991B1B] tabular-nums">
+          <div className="rounded-2xl glow-rose-surface border border-[#D6E4F0] p-4 sm:p-5">
+            <p className="font-display font-bold text-2xl sm:text-3xl text-[#15803D] tabular-nums">
               UGX {Math.round(totalCommission).toLocaleString('en-US')}
             </p>
-            <p className="mt-1.5 text-xs sm:text-sm text-[#6E5656]">Commission credited</p>
+            <p className="mt-1.5 text-xs sm:text-sm text-[#64748B]">Commission credited</p>
           </div>
         </div>
       </section>
@@ -182,35 +184,39 @@ export const TeamView: React.FC<TeamViewProps> = ({
       {/* 4. Team Bonuses / Team Rewards (6 Milestones) */}
       <section
         aria-label="Team Rewards"
-        className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-5 shadow-xs"
+        className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 space-y-5 shadow-xs"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-display text-xl sm:text-2xl text-[#1A1111]">Team Rewards</h2>
-            <p className="text-[11px] sm:text-xs tracking-[0.18em] text-[#991B1B] uppercase mt-1">
+            <h2 className="font-display font-bold text-xl sm:text-2xl text-[#0D3B73]">
+              Team Rewards
+            </h2>
+            <p className="text-[11px] sm:text-xs font-semibold tracking-[0.14em] text-[#1267DC] uppercase mt-1">
               EARN MILESTONE PRIZES
             </p>
           </div>
-          <span className="w-11 h-11 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
-            <Trophy className="w-5 h-5 text-[#991B1B]" />
+          <span className="w-11 h-11 rounded-2xl bg-[#E0EEFF] border border-[#D6E4F0] flex items-center justify-center shrink-0">
+            <Trophy className="w-5 h-5 text-[#1267DC]" />
           </span>
         </div>
 
         {/* Summary Card: TEAM INVESTMENT | TEAM SIZE */}
-        <div className="rounded-2xl glow-rose-surface border border-[#CFE0F5] grid grid-cols-2 divide-x divide-[#CFE0F5] overflow-hidden">
+        <div className="rounded-2xl glow-rose-surface border border-[#D6E4F0] grid grid-cols-2 divide-x divide-[#D6E4F0] overflow-hidden">
           <div className="p-4 sm:p-5 text-center">
-            <p className="text-[11px] tracking-[0.12em] text-[#6E5656] uppercase">
+            <p className="text-[11px] font-medium tracking-[0.1em] text-[#64748B] uppercase">
               TEAM INVESTMENT
             </p>
-            <p className="mt-1.5 font-display text-xl sm:text-2xl text-[#991B1B] tabular-nums">
+            <p className="mt-1.5 font-display font-bold text-xl sm:text-2xl text-[#1267DC] tabular-nums">
               UGX {Math.round(teamInvestment).toLocaleString('en-US')}
             </p>
           </div>
           <div className="p-4 sm:p-5 text-center">
-            <p className="text-[11px] tracking-[0.12em] text-[#6E5656] uppercase">TEAM SIZE</p>
-            <p className="mt-1.5 font-display text-xl sm:text-2xl text-[#1A1111] tabular-nums">
+            <p className="text-[11px] font-medium tracking-[0.1em] text-[#64748B] uppercase">
+              TEAM SIZE
+            </p>
+            <p className="mt-1.5 font-display font-bold text-xl sm:text-2xl text-[#0D3B73] tabular-nums">
               {team.length}{' '}
-              <span className="text-sm font-sans text-[#6E5656]">
+              <span className="text-sm font-sans font-normal text-[#64748B]">
                 {team.length === 1 ? 'User' : 'Users'}
               </span>
             </p>
@@ -235,29 +241,29 @@ export const TeamView: React.FC<TeamViewProps> = ({
             return (
               <div
                 key={milestone.id}
-                className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 sm:p-5 space-y-4"
+                className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-4 sm:p-5 space-y-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-display text-base sm:text-lg text-[#1A1111]">
+                    <h3 className="font-display font-bold text-base sm:text-lg text-[#0D3B73]">
                       {milestone.title}
                     </h3>
-                    <p className="text-xs text-[#6E5656] tabular-nums mt-0.5">
+                    <p className="text-xs text-[#64748B] tabular-nums mt-0.5">
                       Target: UGX {milestone.targetAmount.toLocaleString('en-US')}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-[10px] tracking-[0.14em] text-[#6E5656] uppercase">
+                    <p className="text-[10px] font-medium tracking-[0.12em] text-[#64748B] uppercase">
                       REWARD
                     </p>
-                    <p className="font-display text-base sm:text-lg text-[#991B1B] tabular-nums mt-0.5">
+                    <p className="font-display font-bold text-base sm:text-lg text-[#15803D] tabular-nums mt-0.5">
                       UGX {milestone.rewardAmount.toLocaleString('en-US')}
                     </p>
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-[#6E5656] tabular-nums">
+                  <div className="flex items-center justify-between text-xs text-[#64748B] tabular-nums">
                     <span>{progressPercent}% Complete</span>
                     <span>
                       {Math.round(Math.min(teamInvestment, milestone.targetAmount)).toLocaleString(
@@ -266,7 +272,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                       / {milestone.targetAmount.toLocaleString('en-US')}
                     </span>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-[#CFE0F5] overflow-hidden">
+                  <div className="w-full h-2 rounded-full bg-[#D6E4F0] overflow-hidden">
                     <div
                       className="h-full rounded-full glow-primary-gradient transition-all duration-300"
                       style={{ width: `${progressPercent}%` }}
@@ -275,7 +281,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                 </div>
 
                 {isClaimed ? (
-                  <div className="w-full min-h-[42px] rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] text-xs sm:text-sm inline-flex items-center justify-center gap-1.5">
+                  <div className="w-full min-h-[42px] rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Reward Claimed</span>
                   </div>
@@ -286,7 +292,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                     onClick={() =>
                       handleClaimMilestone(milestone.id, milestone.title, milestone.rewardAmount)
                     }
-                    className="w-full min-h-[42px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    className="w-full min-h-[42px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
                     <Trophy className="w-4 h-4" />
                     <span>{isClaiming ? 'Claiming...' : 'Claim Reward'}</span>
@@ -295,7 +301,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
                   <button
                     type="button"
                     disabled
-                    className="w-full min-h-[42px] rounded-xl bg-[#DCE8F7] border border-[#BFD4EE] text-[#6E5656] text-xs tracking-[0.14em] uppercase inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                    className="w-full min-h-[42px] rounded-xl bg-[#E2ECF7] border border-[#CBD5E1] text-[#64748B] font-medium text-xs tracking-[0.12em] uppercase inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
                   >
                     <Lock className="w-3.5 h-3.5" />
                     <span>LOCKED</span>
@@ -310,16 +316,18 @@ export const TeamView: React.FC<TeamViewProps> = ({
       {/* 5. Referral Levels Card */}
       <section
         aria-label="Referral levels"
-        className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs"
+        className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 space-y-4 shadow-xs"
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg sm:text-xl text-[#1A1111]">Referral levels</h2>
-          <span className="text-xs text-[#991B1B]">
+          <h2 className="font-display font-bold text-lg sm:text-xl text-[#0D3B73]">
+            Referral levels
+          </h2>
+          <span className="text-xs font-semibold text-[#1267DC]">
             {GLOW_FUNDING_RULES.referralRates.map((r) => `${r.percent}%`).join(' · ')}
           </span>
         </div>
 
-        <div className="divide-y divide-[#DCE8F7]">
+        <div className="divide-y divide-[#E2ECF7]">
           {levelDescriptions.map((lvl) => {
             const tierMembers = team.filter((m) => m.tier === lvl.tier);
             const tierCommission = tierMembers.reduce((sum, m) => sum + m.commissionEarned, 0);
@@ -329,20 +337,20 @@ export const TeamView: React.FC<TeamViewProps> = ({
                 className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <span className="w-11 h-11 rounded-2xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
-                    <Award className="w-5 h-5 text-[#991B1B]" />
+                  <span className="w-11 h-11 rounded-2xl bg-[#E0EEFF] flex items-center justify-center shrink-0">
+                    <Award className="w-5 h-5 text-[#1267DC]" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm sm:text-base text-[#1A1111]">{lvl.label}</p>
-                    <p className="text-xs text-[#6E5656] mt-0.5 truncate">{lvl.desc}</p>
+                    <p className="text-sm sm:text-base font-semibold text-[#0D3B73]">{lvl.label}</p>
+                    <p className="text-xs text-[#64748B] mt-0.5 truncate">{lvl.desc}</p>
                   </div>
                 </div>
 
                 <div className="text-right shrink-0">
-                  <p className="font-display text-base sm:text-lg text-[#991B1B] tabular-nums">
+                  <p className="font-display font-bold text-base sm:text-lg text-[#1267DC] tabular-nums">
                     {lvl.percent}%
                   </p>
-                  <p className="text-xs text-[#6E5656] tabular-nums">
+                  <p className="text-xs text-[#64748B] tabular-nums">
                     {tierMembers.length} · UGX {Math.round(tierCommission).toLocaleString('en-US')}
                   </p>
                 </div>
@@ -353,34 +361,36 @@ export const TeamView: React.FC<TeamViewProps> = ({
       </section>
 
       {/* 6. Team Roster */}
-      <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 shadow-xs">
-        <h2 className="font-display text-lg sm:text-xl text-[#1A1111] mb-4">Team Roster</h2>
+      <section className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 shadow-xs">
+        <h2 className="font-display font-bold text-lg sm:text-xl text-[#0D3B73] mb-4">
+          Team Roster
+        </h2>
         {team.length === 0 ? (
           <div className="py-8 text-center space-y-2">
-            <Users className="w-7 h-7 text-[#991B1B] mx-auto" />
-            <p className="text-sm text-[#6E5656]">
+            <Users className="w-7 h-7 text-[#1267DC] mx-auto" />
+            <p className="text-sm text-[#64748B]">
               No team members joined yet. Share your invitation link above to earn 20-2-1 rewards.
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#DCE8F7]">
+          <div className="divide-y divide-[#E2ECF7]">
             {team.map((member) => (
               <div
                 key={member.id}
                 className="py-3.5 flex items-center justify-between gap-4 text-sm"
               >
                 <div>
-                  <p className="text-[#1A1111]">{member.fullName}</p>
-                  <p className="text-xs text-[#6E5656] tabular-nums mt-0.5">
+                  <p className="font-medium text-[#0F172A]">{member.fullName}</p>
+                  <p className="text-xs text-[#64748B] tabular-nums mt-0.5">
                     Level {member.tier} · {member.phoneMasked} · {member.activePlansCount} active
                     product{member.activePlansCount === 1 ? '' : 's'}
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[#15803D] tabular-nums">
+                  <p className="font-semibold text-[#15803D] tabular-nums">
                     +{formatUGX(member.commissionEarned)}
                   </p>
-                  <p className="text-[11px] text-[#6E5656]">
+                  <p className="text-[11px] text-[#64748B]">
                     Joined {new Date(member.joinedAt).toLocaleDateString()}
                   </p>
                 </div>

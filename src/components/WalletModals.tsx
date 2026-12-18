@@ -17,7 +17,7 @@ interface ModalContainerProps {
 
 const ModalContainer: React.FC<ModalContainerProps> = ({ title, onClose, children }) => (
   <div
-    className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A1111]/45 backdrop-blur-xs p-0 sm:p-4"
+    className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0D3B73]/45 backdrop-blur-xs p-0 sm:p-4"
     onClick={onClose}
   >
     <div
@@ -25,16 +25,16 @@ const ModalContainer: React.FC<ModalContainerProps> = ({ title, onClose, childre
       aria-modal="true"
       aria-label={title}
       onClick={(e) => e.stopPropagation()}
-      className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl bg-white border border-[#CFE0F5] max-h-[90vh] flex flex-col shadow-2xl"
+      className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-[28px] bg-white border border-[#D6E4F0] max-h-[90vh] flex flex-col shadow-2xl"
     >
-      <div className="sm:hidden w-12 h-1.5 bg-[#BFD4EE] rounded-full mx-auto mt-3" />
-      <div className="flex items-center justify-between px-6 sm:px-7 py-5 border-b border-[#CFE0F5]">
-        <h3 className="font-display text-xl sm:text-2xl text-[#1A1111]">{title}</h3>
+      <div className="sm:hidden w-12 h-1.5 bg-[#CBD5E1] rounded-full mx-auto mt-3" />
+      <div className="flex items-center justify-between px-6 sm:px-7 py-5 border-b border-[#D6E4F0]">
+        <h3 className="font-display font-bold text-xl sm:text-2xl text-[#0D3B73]">{title}</h3>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close dialog"
-          className="w-11 h-11 flex items-center justify-center rounded-xl text-[#6E5656] hover:text-[#1A1111] hover:bg-[#E8F2FF] cursor-pointer"
+          className="w-11 h-11 flex items-center justify-center rounded-xl text-[#64748B] hover:text-[#0D3B73] hover:bg-[#F0F7FF] cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -103,7 +103,6 @@ export const DepositModal: React.FC<{
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const syncedExpiredRef = useRef<string | null>(null);
-  const autoPollingDepositRef = useRef(false);
 
   useEffect(() => {
     if (!pendingTx || pendingTx.status !== 'Pending') return;
@@ -127,12 +126,12 @@ export const DepositModal: React.FC<{
         if (updatedTx) {
           setPendingTx(updatedTx);
         }
-        if (nextState.gatewayConfirmed) {
+        if (nextState.confirmed) {
           onConfirmed(nextState);
           onClose();
         } else {
           setError(
-            nextState.gatewayMessage ||
+            nextState.statusMessage ||
               'This deposit request expired after 5 minutes without approval.'
           );
         }
@@ -141,47 +140,6 @@ export const DepositModal: React.FC<{
         // UI still shows Expired immediately from timestamp
       });
   }, [pendingTx, nowMs, onConfirmed, onClose, onStatusSync]);
-
-  useEffect(() => {
-    if (!pendingTx || pendingTx.status !== 'Pending') return;
-    if (getDepositRemainingSeconds(pendingTx, Date.now()) <= 0) return;
-
-    const poller = window.setInterval(() => {
-      if (autoPollingDepositRef.current) return;
-      if (getDepositRemainingSeconds(pendingTx, Date.now()) <= 0) return;
-      autoPollingDepositRef.current = true;
-      glowApi
-        .checkDeposit(pendingTx.id)
-        .then((nextState) => {
-          if (nextState.gatewayConfirmed) {
-            onConfirmed(nextState);
-            onClose();
-            return;
-          }
-          onStatusSync?.(nextState);
-          const updatedTx = nextState.transactions.find((t) => t.id === pendingTx.id) || null;
-          if (updatedTx && updatedTx.status !== pendingTx.status) {
-            setPendingTx(updatedTx);
-            if (updatedTx.status === 'Failed' || updatedTx.status === 'Expired') {
-              setError(
-                nextState.gatewayMessage || 'Mobile money PIN confirmation failed or expired.'
-              );
-            }
-          }
-        })
-        .catch(() => {
-          // Retry quietly on next interval
-        })
-        .finally(() => {
-          autoPollingDepositRef.current = false;
-        });
-    }, 4000);
-
-    return () => {
-      window.clearInterval(poller);
-      autoPollingDepositRef.current = false;
-    };
-  }, [pendingTx, onConfirmed, onClose, onStatusSync]);
 
   const presets = [15000, 20000, 50000, 100000, 200000, 500000];
   const numericDeposit = Math.max(0, Math.round(Number(amount) || 0));
@@ -205,7 +163,7 @@ export const DepositModal: React.FC<{
         phoneNumber,
         username,
       });
-      if (res.gatewayConfirmed) {
+      if (res.confirmed) {
         onConfirmed(res);
         onClose();
         return;
@@ -222,7 +180,7 @@ export const DepositModal: React.FC<{
         onClose();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send mobile money prompt.');
+      setError(err instanceof Error ? err.message : 'Unable to submit deposit request.');
     } finally {
       setLoading(false);
     }
@@ -234,7 +192,7 @@ export const DepositModal: React.FC<{
     setLoading(true);
     try {
       const nextState = await glowApi.checkDeposit(pendingTx.id);
-      if (nextState.gatewayConfirmed) {
+      if (nextState.confirmed) {
         onConfirmed(nextState);
         onClose();
         return;
@@ -242,12 +200,9 @@ export const DepositModal: React.FC<{
       onStatusSync?.(nextState);
       const updatedTx = nextState.transactions.find((t) => t.id === pendingTx.id) || pendingTx;
       setPendingTx(updatedTx);
-      setError(
-        nextState.gatewayMessage ||
-          'Waiting for customer PIN confirmation on phone...'
-      );
+      setError(nextState.statusMessage || 'Deposit request is still awaiting verification.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not verify payment status.');
+      setError(err instanceof Error ? err.message : 'Could not check deposit status.');
     } finally {
       setLoading(false);
     }
@@ -271,56 +226,57 @@ export const DepositModal: React.FC<{
             ? 'Deposit expired'
             : isFailed
               ? 'Deposit not confirmed'
-              : 'Approve on your phone'
+              : 'Deposit Pending Verification'
         }
         onClose={onClose}
       >
         <div className="space-y-5 text-center py-2">
-          <div className="w-12 h-12 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-2xl bg-[#E0EEFF] border border-[#D6E4F0] flex items-center justify-center mx-auto">
             {isExpired ? (
               <Clock className="w-6 h-6 text-[#DC2626]" />
             ) : (
-              <Smartphone className="w-6 h-6 text-[#991B1B]" />
+              <Smartphone className="w-6 h-6 text-[#1267DC]" />
             )}
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-display text-xl text-[#1A1111]">
+            <h4 className="font-display font-bold text-xl text-[#0D3B73]">
               {isExpired
                 ? 'Deposit request expired'
                 : isFailed
-                  ? 'PIN confirmation failed'
-                  : 'Approve on your phone'}
+                  ? 'Deposit not completed'
+                  : 'Deposit Request Recorded'}
             </h4>
-            <p className="text-sm text-[#5A4747] leading-relaxed max-w-sm mx-auto">
+            <p className="text-sm text-[#475569] leading-relaxed max-w-sm mx-auto">
               {isExpired ? (
                 <>
                   This deposit request for{' '}
-                  <span className="text-[#991B1B] tabular-nums">
+                  <span className="font-semibold text-[#1267DC] tabular-nums">
                     {formatUGX(pendingTx.amount)}
                   </span>{' '}
-                  was not approved within 5 minutes and has expired. Please start a new deposit.
+                  was not verified within 5 minutes and has expired. Please start a new deposit.
                 </>
               ) : (
                 <>
-                  A <span className="text-[#1A1111]">{networkShort}</span> prompt for{' '}
-                  <span className="text-[#991B1B] tabular-nums">
+                  Your <span className="font-medium text-[#0F172A]">{networkShort}</span> deposit
+                  request for{' '}
+                  <span className="font-semibold text-[#1267DC] tabular-nums">
                     {formatUGX(pendingTx.amount)}
                   </span>{' '}
-                  was sent to{' '}
-                  <span className="text-[#1A1111] tabular-nums">
+                  from{' '}
+                  <span className="font-medium text-[#0F172A] tabular-nums">
                     {pendingTx.phoneNumber || phoneNumber}
-                  </span>
-                  . Enter your PIN within 5 minutes to approve automatically.
+                  </span>{' '}
+                  has been recorded and is awaiting verification.
                 </>
               )}
             </p>
           </div>
 
           {!isTerminalBad && !isApproved && (
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] text-xs text-[#991B1B] tabular-nums">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F0F7FF] border border-[#D6E4F0] text-xs font-medium text-[#1267DC] tabular-nums">
               <Clock className="w-4 h-4 shrink-0" />
-              <span>Expires in {formatCountdown(remainingSeconds)}</span>
+              <span>Window {formatCountdown(remainingSeconds)}</span>
             </div>
           )}
 
@@ -330,39 +286,37 @@ export const DepositModal: React.FC<{
             </div>
           )}
 
-          <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2 text-xs text-left">
+          <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-4 space-y-2 text-xs text-left">
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Reference</span>
-              <span className="text-[#1A1111] tabular-nums">{pendingTx.reference}</span>
+              <span className="text-[#64748B]">Reference</span>
+              <span className="font-medium text-[#0F172A] tabular-nums">{pendingTx.reference}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Deposit Amount</span>
-              <span className="text-[#991B1B] tabular-nums">{formatUGX(pendingTx.amount)}</span>
+              <span className="text-[#64748B]">Deposit Amount</span>
+              <span className="font-semibold text-[#1267DC] tabular-nums">
+                {formatUGX(pendingTx.amount)}
+              </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Network</span>
-              <span className="text-[#1A1111]">{pendingTx.method}</span>
+              <span className="text-[#64748B]">Network</span>
+              <span className="text-[#0F172A]">{pendingTx.method}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Gateway</span>
-              <span className="text-[#1A1111]">{pendingTx.gatewayProvider || 'PesaJet'}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#6E5656]">Approval Window</span>
-              <span className="text-[#1A1111] tabular-nums">
+              <span className="text-[#64748B]">Verification Window</span>
+              <span className="text-[#0F172A] tabular-nums">
                 {isExpired ? 'Expired (5 min limit)' : `${formatCountdown(remainingSeconds)} left`}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Status</span>
+              <span className="text-[#64748B]">Status</span>
               <span
-                className={
+                className={`font-medium ${
                   isTerminalBad
                     ? 'text-[#DC2626]'
                     : isApproved
                       ? 'text-[#15803D]'
                       : 'text-[#B45309]'
-                }
+                }`}
               >
                 {isExpired
                   ? 'Expired'
@@ -370,26 +324,20 @@ export const DepositModal: React.FC<{
                     ? 'Failed'
                     : isApproved
                       ? 'Approved'
-                      : 'Pending PIN'}
+                      : 'Pending Verification'}
               </span>
             </div>
           </div>
 
           {!isTerminalBad && (
-            <div className="space-y-2">
-              <p className="text-xs text-[#6E5656]">
-                Automatically checking {pendingTx.gatewayProvider || 'PesaJet'} confirmation every
-                few seconds...
-              </p>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={handleCheckPayment}
-                className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
-              >
-                {loading ? 'Verifying with gateway...' : 'Check confirmation now'}
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleCheckPayment}
+              className="w-full min-h-[48px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
+            >
+              {loading ? 'Checking status...' : 'Refresh deposit status'}
+            </button>
           )}
 
           <button
@@ -398,10 +346,10 @@ export const DepositModal: React.FC<{
               setError(null);
               setPendingTx(null);
             }}
-            className={`w-full min-h-[44px] rounded-xl text-xs transition-colors cursor-pointer ${
+            className={`w-full min-h-[44px] rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               isTerminalBad
-                ? 'glow-primary-gradient text-white hover:brightness-110'
-                : 'text-[#6E5656] hover:text-[#991B1B] py-1'
+                ? 'glow-green-gradient text-white hover:brightness-105'
+                : 'text-[#64748B] hover:text-[#0D3B73] py-1'
             }`}
           >
             Start another deposit request
@@ -420,8 +368,8 @@ export const DepositModal: React.FC<{
           </div>
         )}
 
-        <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-5 space-y-3">
-          <label htmlFor="deposit-amount" className="block text-sm text-[#1A1111]">
+        <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-5 space-y-3">
+          <label htmlFor="deposit-amount" className="block text-sm font-semibold text-[#0F172A]">
             Payment amount (UGX · Min 15,000)
           </label>
           <input
@@ -432,7 +380,7 @@ export const DepositModal: React.FC<{
             required
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="w-full h-14 px-4 rounded-xl bg-white border border-[#BFD4EE] text-xl tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+            className="w-full h-14 px-4 rounded-xl bg-white border border-[#CBD5E1] text-xl font-semibold tabular-nums text-[#0F172A] focus:outline-none focus:border-[#2589F5]"
           />
 
           <div className="grid grid-cols-3 gap-2.5">
@@ -443,8 +391,8 @@ export const DepositModal: React.FC<{
                 onClick={() => setAmount(String(val))}
                 className={`min-h-[46px] px-3 rounded-xl border text-sm tabular-nums transition-colors cursor-pointer ${
                   Number(amount) === val
-                    ? 'bg-[#DCEBFF] border-[#991B1B] text-[#991B1B]'
-                    : 'bg-white border-[#CFE0F5] text-[#5A4747] hover:border-[#991B1B]/40'
+                    ? 'bg-[#E0EEFF] border-[#2589F5] font-semibold text-[#0D3B73]'
+                    : 'bg-white border-[#D6E4F0] font-medium text-[#475569] hover:border-[#2589F5]/50'
                 }`}
               >
                 {val.toLocaleString('en-US')}
@@ -454,7 +402,9 @@ export const DepositModal: React.FC<{
         </div>
 
         <div>
-          <span className="block text-sm text-[#1A1111] mb-2">Mobile Money Network</span>
+          <span className="block text-sm font-semibold text-[#0F172A] mb-2">
+            Mobile Money Network
+          </span>
           <div className="grid grid-cols-2 gap-3">
             {(['MTN MoMo', 'Airtel Money'] as const).map((network) => {
               const selected = method === network;
@@ -463,10 +413,10 @@ export const DepositModal: React.FC<{
                   key={network}
                   type="button"
                   onClick={() => setMethod(network)}
-                  className={`min-h-[50px] px-4 rounded-xl border text-base transition-all duration-150 cursor-pointer ${
+                  className={`min-h-[50px] px-4 rounded-xl border text-base font-semibold transition-all duration-150 cursor-pointer ${
                     selected
-                      ? 'glow-primary-gradient border-transparent text-white'
-                      : 'bg-[#F3F8FF] border-[#CFE0F5] text-[#3F2E2E] hover:border-[#991B1B]/40'
+                      ? 'glow-primary-gradient border-transparent text-white shadow-xs'
+                      : 'bg-[#F8FBFF] border-[#CBD5E1] text-[#0D3B73] hover:border-[#2589F5]/60'
                   }`}
                 >
                   {network}
@@ -477,7 +427,7 @@ export const DepositModal: React.FC<{
         </div>
 
         <div>
-          <label htmlFor="deposit-phone" className="block text-sm text-[#3F2E2E] mb-1.5">
+          <label htmlFor="deposit-phone" className="block text-sm font-semibold text-[#0F172A] mb-1.5">
             Mobile money number
           </label>
           <input
@@ -487,15 +437,18 @@ export const DepositModal: React.FC<{
             value={phoneNumber}
             onChange={(e) => handlePhoneChange(e.target.value)}
             placeholder="07XXXXXXXX"
-            className="w-full h-13 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-base tabular-nums text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+            className="w-full h-13 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-base tabular-nums text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none focus:border-[#2589F5]"
           />
-          <p className="mt-1.5 text-xs text-[#6E5656]">
+          <p className="mt-1.5 text-xs text-[#64748B]">
             GLOW UGANDA detects MTN MoMo or Airtel Money automatically from your phone number.
           </p>
         </div>
 
         <div>
-          <label htmlFor="deposit-username" className="block text-sm text-[#3F2E2E] mb-1.5">
+          <label
+            htmlFor="deposit-username"
+            className="block text-sm font-semibold text-[#0F172A] mb-1.5"
+          >
             Your username
           </label>
           <input
@@ -505,20 +458,20 @@ export const DepositModal: React.FC<{
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Enter your username"
-            className="w-full h-13 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-base text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+            className="w-full h-13 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-base text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none focus:border-[#2589F5]"
           />
         </div>
 
-        <p className="text-xs text-[#6E5656] text-center">
-          Payment prompt stays active for 5 minutes and expires automatically if not approved.
+        <p className="text-xs text-[#64748B] text-center">
+          Deposit request stays active for 5 minutes while awaiting verification.
         </p>
 
         <button
           type="submit"
           disabled={loading}
-          className="w-full min-h-[54px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-base inline-flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60"
+          className="w-full min-h-[54px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-base inline-flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60 shadow-[0_6px_16px_rgba(22,163,74,0.28)]"
         >
-          <span>{loading ? 'Sending prompt...' : `Pay ${formatUGX(numericDeposit)} now`}</span>
+          <span>{loading ? 'Submitting...' : `Submit Deposit (${formatUGX(numericDeposit)})`}</span>
           <ArrowRight className="w-5 h-5" />
         </button>
       </form>
@@ -551,51 +504,10 @@ export const WithdrawModal: React.FC<{
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const autoPollingWithdrawRef = useRef(false);
 
   const numericAmount = Math.max(0, Math.round(Number(amount) || 0));
   const feeAmount = Math.round(numericAmount * (GLOW_FUNDING_RULES.withdrawalFeePercent / 100));
   const netPayout = Math.max(0, numericAmount - feeAmount);
-
-  useEffect(() => {
-    if (!pendingTx || pendingTx.status !== 'Processing') return;
-
-    const poller = window.setInterval(() => {
-      if (autoPollingWithdrawRef.current) return;
-      autoPollingWithdrawRef.current = true;
-      glowApi
-        .checkWithdraw(pendingTx.id)
-        .then((nextState) => {
-          if (nextState.gatewayConfirmed) {
-            onSuccess(nextState);
-            onClose();
-            return;
-          }
-          const updatedTx = nextState.transactions.find((t) => t.id === pendingTx.id) || null;
-          if (updatedTx && updatedTx.status !== pendingTx.status) {
-            setPendingTx(updatedTx);
-            if (updatedTx.status === 'Failed') {
-              onRequestCreated?.(nextState);
-              setError(
-                nextState.gatewayMessage ||
-                  'Payment gateway reported this payout failed. Held funds were returned to your wallet.'
-              );
-            }
-          }
-        })
-        .catch(() => {
-          // Retry quietly on next interval
-        })
-        .finally(() => {
-          autoPollingWithdrawRef.current = false;
-        });
-    }, 4000);
-
-    return () => {
-      window.clearInterval(poller);
-      autoPollingWithdrawRef.current = false;
-    };
-  }, [pendingTx, onRequestCreated, onSuccess, onClose]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -612,7 +524,7 @@ export const WithdrawModal: React.FC<{
         method: bonded.method,
         destination: bonded.accountNumber,
       });
-      if (nextState.gatewayConfirmed) {
+      if (nextState.confirmed) {
         onSuccess(nextState);
         onClose();
         return;
@@ -625,8 +537,7 @@ export const WithdrawModal: React.FC<{
         onRequestCreated?.(nextState);
         setPendingTx(created);
         setStatusMessage(
-          nextState.gatewayMessage ||
-            'Withdrawal submitted and awaiting payment gateway confirmation.'
+          nextState.statusMessage || 'Withdrawal request submitted and awaiting verification.'
         );
       } else {
         onSuccess(nextState);
@@ -645,7 +556,7 @@ export const WithdrawModal: React.FC<{
     setLoading(true);
     try {
       const nextState = await glowApi.checkWithdraw(pendingTx.id);
-      if (nextState.gatewayConfirmed) {
+      if (nextState.confirmed) {
         onSuccess(nextState);
         onClose();
         return;
@@ -655,13 +566,12 @@ export const WithdrawModal: React.FC<{
       if (updatedTx.status === 'Failed') {
         onRequestCreated?.(nextState);
         setError(
-          nextState.gatewayMessage ||
-            'Payment gateway reported this payout failed. Held funds were returned to your wallet.'
+          nextState.statusMessage ||
+            'This withdrawal request could not be completed. Held funds were returned to your wallet.'
         );
       } else {
         setStatusMessage(
-          nextState.gatewayMessage ||
-            'Withdrawal is still processing with the payment gateway.'
+          nextState.statusMessage || 'Withdrawal request is still awaiting verification.'
         );
       }
     } catch (err) {
@@ -678,23 +588,25 @@ export const WithdrawModal: React.FC<{
     const payoutNet = pendingTx.netAmount ?? gross;
     return (
       <ModalContainer
-        title={isFailed ? 'Withdrawal Failed' : 'Awaiting Gateway Confirmation'}
+        title={isFailed ? 'Withdrawal Failed' : 'Withdrawal Pending Verification'}
         onClose={onClose}
       >
         <div className="space-y-5 text-center py-2">
-          <div className="w-12 h-12 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center mx-auto">
-            <ArrowUpRight className="w-6 h-6 text-[#991B1B]" />
+          <div className="w-12 h-12 rounded-2xl bg-[#E0EEFF] border border-[#D6E4F0] flex items-center justify-center mx-auto">
+            <ArrowUpRight className="w-6 h-6 text-[#1267DC]" />
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-display text-xl text-[#1A1111]">
-              {isFailed ? 'Gateway Payout Failed' : 'Payout Sent to Payment Gateway'}
+            <h4 className="font-display font-bold text-xl text-[#0D3B73]">
+              {isFailed ? 'Withdrawal Not Completed' : 'Withdrawal Request Recorded'}
             </h4>
-            <p className="text-sm text-[#5A4747] leading-relaxed max-w-sm mx-auto">
+            <p className="text-sm text-[#475569] leading-relaxed max-w-sm mx-auto">
               Your net payout of{' '}
-              <span className="text-[#15803D] tabular-nums">{formatUGX(payoutNet)}</span>{' '}
-              to <span className="text-[#1A1111]">{pendingTx.method}</span> is finalized only
-              after confirmation by the payment gateway.
+              <span className="font-semibold text-[#15803D] tabular-nums">
+                {formatUGX(payoutNet)}
+              </span>{' '}
+              to <span className="font-medium text-[#0F172A]">{pendingTx.method}</span> is finalized
+              once verified.
             </p>
           </div>
 
@@ -703,56 +615,54 @@ export const WithdrawModal: React.FC<{
               {error}
             </div>
           ) : statusMessage ? (
-            <div className="rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] px-4 py-3 text-xs text-[#991B1B] text-left">
+            <div className="rounded-xl border border-[#D6E4F0] bg-[#F0F7FF] px-4 py-3 text-xs text-[#0D3B73] text-left">
               {statusMessage}
             </div>
           ) : null}
 
-          <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2 text-xs text-left">
+          <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-4 space-y-2 text-xs text-left">
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Reference</span>
-              <span className="text-[#1A1111] tabular-nums">{pendingTx.reference}</span>
+              <span className="text-[#64748B]">Reference</span>
+              <span className="font-medium text-[#0F172A] tabular-nums">{pendingTx.reference}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Channel</span>
-              <span className="text-[#1A1111]">{pendingTx.method}</span>
+              <span className="text-[#64748B]">Channel</span>
+              <span className="text-[#0F172A]">{pendingTx.method}</span>
             </div>
             {bonded && (
               <div className="flex justify-between">
-                <span className="text-[#6E5656]">Account</span>
-                <span className="text-[#1A1111] tabular-nums">{bonded.accountNumber}</span>
+                <span className="text-[#64748B]">Account</span>
+                <span className="text-[#0F172A] tabular-nums">{bonded.accountNumber}</span>
               </div>
             )}
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Requested Amount</span>
-              <span className="text-[#1A1111] tabular-nums">{formatUGX(gross)}</span>
+              <span className="text-[#64748B]">Requested Amount</span>
+              <span className="text-[#0F172A] tabular-nums">{formatUGX(gross)}</span>
             </div>
             {typeof pendingTx.fee === 'number' && pendingTx.fee > 0 && (
               <div className="flex justify-between">
-                <span className="text-[#6E5656]">
+                <span className="text-[#64748B]">
                   Withdraw Fee ({GLOW_FUNDING_RULES.withdrawalFeePercent}%)
                 </span>
                 <span className="text-[#DC2626] tabular-nums">-{formatUGX(pendingTx.fee)}</span>
               </div>
             )}
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Exact Payout Sent</span>
-              <span className="text-[#15803D] tabular-nums">{formatUGX(payoutNet)}</span>
+              <span className="text-[#64748B]">Exact Payout Sent</span>
+              <span className="font-semibold text-[#15803D] tabular-nums">
+                {formatUGX(payoutNet)}
+              </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Gateway</span>
-              <span className="text-[#1A1111]">{pendingTx.gatewayProvider || 'Payment Gateway'}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#6E5656]">Status</span>
+              <span className="text-[#64748B]">Status</span>
               <span
-                className={
+                className={`font-medium ${
                   isFailed
                     ? 'text-[#DC2626]'
                     : isCompleted
                       ? 'text-[#15803D]'
                       : 'text-[#B45309]'
-                }
+                }`}
               >
                 {pendingTx.status}
               </span>
@@ -760,26 +670,20 @@ export const WithdrawModal: React.FC<{
           </div>
 
           {!isFailed && (
-            <div className="space-y-2">
-              <p className="text-xs text-[#6E5656]">
-                Automatically checking {pendingTx.gatewayProvider || 'PesaJet'} payout completion
-                every few seconds...
-              </p>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={handleCheckWithdraw}
-                className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
-              >
-                {loading ? 'Verifying with gateway...' : 'Check payout status now'}
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleCheckWithdraw}
+              className="w-full min-h-[48px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-sm transition-all duration-150 cursor-pointer disabled:opacity-60"
+            >
+              {loading ? 'Checking status...' : 'Refresh payout status'}
+            </button>
           )}
 
           <button
             type="button"
             onClick={onClose}
-            className="text-xs text-[#6E5656] hover:text-[#991B1B] transition-colors py-1 cursor-pointer"
+            className="text-xs text-[#64748B] hover:text-[#0D3B73] transition-colors py-1 cursor-pointer"
           >
             Close
           </button>
@@ -796,38 +700,38 @@ export const WithdrawModal: React.FC<{
   return (
     <ModalContainer title="Withdraw UGX" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="rounded-2xl glow-rose-surface border border-[#CFE0F5] p-5 space-y-3.5">
+        <div className="rounded-2xl glow-rose-surface border border-[#D6E4F0] p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <p className="text-xs sm:text-sm text-[#6E5656]">Available to Withdraw</p>
-              <p className="mt-1 font-display text-2xl sm:text-3xl text-[#1A1111] tabular-nums">
+              <p className="text-xs sm:text-sm text-[#64748B]">Available to Withdraw</p>
+              <p className="mt-1 font-display font-bold text-2xl sm:text-3xl text-[#0D3B73] tabular-nums">
                 {formatUGX(totalAvailableToWithdraw)}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-xs text-[#6E5656]">Min · Fee · Hours</p>
-              <p className="text-xs sm:text-sm text-[#1A1111] tabular-nums mt-0.5">
+              <p className="text-xs text-[#64748B]">Min · Fee · Hours</p>
+              <p className="text-xs sm:text-sm font-medium text-[#0F172A] tabular-nums mt-0.5">
                 3,000 UGX · 15% · 9am-9pm
               </p>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[#CFE0F5] grid grid-cols-2 gap-4 text-xs sm:text-sm">
+          <div className="pt-3 border-t border-[#D6E4F0] grid grid-cols-2 gap-4 text-xs sm:text-sm">
             <div>
-              <p className="text-[#6E5656]">Main Wallet</p>
-              <p className="text-[#1A1111] tabular-nums mt-0.5 text-base">
+              <p className="text-[#64748B]">Main Wallet</p>
+              <p className="font-semibold text-[#0F172A] tabular-nums mt-0.5 text-base">
                 {formatUGX(user.withdrawableWallet)}
               </p>
             </div>
             <div>
-              <p className="text-[#6E5656]">Bonus &amp; Check-in</p>
+              <p className="text-[#64748B]">Bonus &amp; Check-in</p>
               <p
-                className={`tabular-nums mt-0.5 text-base ${
-                  bonusUnlocked ? 'text-[#15803D]' : 'text-[#991B1B]'
+                className={`font-semibold tabular-nums mt-0.5 text-base ${
+                  bonusUnlocked ? 'text-[#15803D]' : 'text-[#1267DC]'
                 }`}
               >
                 {formatUGX(user.bonusWallet)}{' '}
-                <span className="text-xs">
+                <span className="text-xs font-normal">
                   ({bonusUnlocked ? 'Unlocked' : 'Locked'})
                 </span>
               </p>
@@ -835,7 +739,7 @@ export const WithdrawModal: React.FC<{
           </div>
         </div>
 
-        <p className="text-xs sm:text-sm text-[#5A4747] leading-relaxed">
+        <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
           {bonusUnlocked
             ? 'Your VIP plan is active and your Welcome Bonus and Daily Check-in rewards are unlocked for withdrawal.'
             : hasVip
@@ -852,7 +756,7 @@ export const WithdrawModal: React.FC<{
             </span>
           </div>
         ) : !hasVip ? (
-          <div className="rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] px-4 py-3.5 text-sm text-[#991B1B] space-y-3">
+          <div className="rounded-xl border border-[#D6E4F0] bg-[#F0F7FF] px-4 py-3.5 text-sm text-[#0D3B73] space-y-3">
             <p className="leading-relaxed">
               Withdraw is inactive on this account. Have at least one active VIP product plan
               (starting from 10,000 UGX) to unlock withdrawals.
@@ -865,7 +769,7 @@ export const WithdrawModal: React.FC<{
                     onClose();
                     onGoToPlans();
                   }}
-                  className="min-h-[44px] px-5 rounded-xl glow-primary-gradient text-white text-sm cursor-pointer"
+                  className="min-h-[44px] px-5 rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-sm cursor-pointer"
                 >
                   Buy VIP Plan to Activate Withdraw
                 </button>
@@ -877,7 +781,7 @@ export const WithdrawModal: React.FC<{
                       onClose();
                       onGoToDeposit();
                     }}
-                    className="min-h-[44px] px-5 rounded-xl glow-primary-gradient text-white text-sm cursor-pointer"
+                    className="min-h-[44px] px-5 rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-sm cursor-pointer"
                   >
                     Deposit &amp; Buy VIP Plan
                   </button>
@@ -894,7 +798,10 @@ export const WithdrawModal: React.FC<{
         )}
 
         <div>
-          <label htmlFor="withdraw-amount" className="block text-sm text-[#3F2E2E] mb-1.5">
+          <label
+            htmlFor="withdraw-amount"
+            className="block text-sm font-semibold text-[#0F172A] mb-1.5"
+          >
             Withdrawal Amount (Min 3,000 UGX)
           </label>
           <input
@@ -905,46 +812,52 @@ export const WithdrawModal: React.FC<{
             required
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="w-full h-14 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-lg tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+            className="w-full h-14 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-lg font-semibold tabular-nums text-[#0F172A] focus:outline-none focus:border-[#2589F5]"
           />
         </div>
 
-        <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-5 space-y-2 text-sm">
+        <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-5 space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-[#6E5656]">Requested Amount</span>
-            <span className="tabular-nums text-[#1A1111]">{formatUGX(numericAmount)}</span>
+            <span className="text-[#64748B]">Requested Amount</span>
+            <span className="font-medium tabular-nums text-[#0F172A]">
+              {formatUGX(numericAmount)}
+            </span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#6E5656]">Withdraw Fee (15%)</span>
+            <span className="text-[#64748B]">Withdraw Fee (15%)</span>
             <span className="tabular-nums text-[#DC2626]">-{formatUGX(feeAmount)}</span>
           </div>
-          <div className="flex justify-between pt-2 border-t border-[#CFE0F5] text-base">
-            <span className="text-[#1A1111]">Exact Payout Received</span>
-            <span className="tabular-nums text-[#15803D]">{formatUGX(netPayout)}</span>
+          <div className="flex justify-between pt-2 border-t border-[#D6E4F0] text-base">
+            <span className="font-semibold text-[#0D3B73]">Exact Payout Received</span>
+            <span className="font-semibold tabular-nums text-[#15803D]">
+              {formatUGX(netPayout)}
+            </span>
           </div>
         </div>
 
         {bonded ? (
-          <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2 text-xs sm:text-sm">
+          <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-4 space-y-2 text-xs sm:text-sm">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#15803D]">Bonded Payout Account</span>
-              <span className="text-xs text-[#6E5656]">Locked (Bonded Once)</span>
+              <span className="font-semibold text-[#15803D]">Bonded Payout Account</span>
+              <span className="text-xs text-[#64748B]">Locked (Bonded Once)</span>
             </div>
             <div className="flex justify-between gap-2 pt-1">
-              <span className="text-[#6E5656]">Channel</span>
-              <span className="text-[#1A1111]">{bonded.method}</span>
+              <span className="text-[#64748B]">Channel</span>
+              <span className="font-medium text-[#0F172A]">{bonded.method}</span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-[#6E5656]">Account / Number</span>
-              <span className="text-[#991B1B] tabular-nums">{bonded.accountNumber}</span>
+              <span className="text-[#64748B]">Account / Number</span>
+              <span className="font-semibold text-[#1267DC] tabular-nums">
+                {bonded.accountNumber}
+              </span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-[#6E5656]">Account Name</span>
-              <span className="text-[#1A1111]">{bonded.accountName}</span>
+              <span className="text-[#64748B]">Account Name</span>
+              <span className="font-medium text-[#0F172A]">{bonded.accountName}</span>
             </div>
           </div>
         ) : (
-          <div className="rounded-2xl border border-[#CFE0F5] bg-[#F3F8FF] p-4 space-y-3 text-xs sm:text-sm text-[#991B1B]">
+          <div className="rounded-2xl border border-[#D6E4F0] bg-[#F0F7FF] p-4 space-y-3 text-xs sm:text-sm text-[#0D3B73]">
             <p className="leading-relaxed">
               No withdrawal account bonded yet. Bind your MTN Mobile Money, Airtel Money, or Bank
               Account on the Mine page before withdrawing.
@@ -956,7 +869,7 @@ export const WithdrawModal: React.FC<{
                   onClose();
                   onGoToMine();
                 }}
-                className="min-h-[44px] px-5 rounded-xl glow-primary-gradient text-white text-xs sm:text-sm cursor-pointer"
+                className="min-h-[44px] px-5 rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-xs sm:text-sm cursor-pointer"
               >
                 Bond Withdraw Account in Mine
               </button>
@@ -967,7 +880,7 @@ export const WithdrawModal: React.FC<{
         <button
           type="submit"
           disabled={loading || Boolean(user.withdrawRestricted) || !hasVip || !bonded}
-          className="w-full min-h-[54px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-base transition-all cursor-pointer disabled:opacity-50"
+          className="w-full min-h-[54px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-base transition-all cursor-pointer disabled:opacity-50 shadow-[0_6px_16px_rgba(22,163,74,0.28)]"
         >
           {user.withdrawRestricted
             ? 'Withdrawals Restricted'
@@ -1008,10 +921,10 @@ export const PaymentHistoryModal: React.FC<{
       const nextState = await glowApi.checkDeposit(txId);
       onUpdated?.(
         nextState,
-        nextState.gatewayMessage ||
-          (nextState.gatewayConfirmed
-            ? 'Deposit confirmed by payment gateway.'
-            : 'Waiting for customer PIN confirmation on phone.')
+        nextState.statusMessage ||
+          (nextState.confirmed
+            ? 'Deposit approved and credited to your wallet.'
+            : 'Deposit request is still awaiting verification.')
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to verify deposit status.');
@@ -1027,10 +940,10 @@ export const PaymentHistoryModal: React.FC<{
       const nextState = await glowApi.checkWithdraw(txId);
       onUpdated?.(
         nextState,
-        nextState.gatewayMessage ||
-          (nextState.gatewayConfirmed
-            ? 'Withdrawal confirmed by payment gateway.'
-            : 'Withdrawal is awaiting payment gateway confirmation.')
+        nextState.statusMessage ||
+          (nextState.confirmed
+            ? 'Withdrawal completed.'
+            : 'Withdrawal request is still awaiting verification.')
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to verify payout status.');
@@ -1048,10 +961,10 @@ export const PaymentHistoryModal: React.FC<{
               key={tab}
               type="button"
               onClick={() => setFilter(tab)}
-              className={`min-h-[40px] px-4 rounded-xl text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 filter === tab
-                  ? 'bg-[#DCEBFF] text-[#991B1B] border border-[#991B1B]/30'
-                  : 'bg-[#F3F8FF] text-[#6E5656] border border-[#CFE0F5] hover:text-[#1A1111]'
+                  ? 'glow-primary-gradient text-white border border-transparent shadow-xs'
+                  : 'bg-[#F0F7FF] text-[#64748B] border border-[#D6E4F0] hover:text-[#0D3B73]'
               }`}
             >
               {tab === 'All' ? 'All (Deposit & Withdraw)' : tab}
@@ -1066,11 +979,11 @@ export const PaymentHistoryModal: React.FC<{
         )}
 
         {filtered.length === 0 ? (
-          <p className="py-10 text-center text-sm text-[#6E5656]">
+          <p className="py-10 text-center text-sm text-[#64748B]">
             No deposit or withdrawal records yet.
           </p>
         ) : (
-          <div className="divide-y divide-[#DCE8F7]">
+          <div className="divide-y divide-[#E2ECF7]">
             {filtered.map((tx) => {
               const positive = tx.amount >= 0;
               const isPending = tx.status === 'Pending' || tx.status === 'Processing';
@@ -1078,38 +991,38 @@ export const PaymentHistoryModal: React.FC<{
               return (
                 <div key={tx.id} className="py-3.5 flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#E8F2FF] border border-[#CFE0F5] flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#E0EEFF] border border-[#D6E4F0] flex items-center justify-center shrink-0 mt-0.5">
                       {positive ? (
                         <ArrowDownLeft className="w-4 h-4 text-[#15803D]" />
                       ) : (
-                        <ArrowUpRight className="w-4 h-4 text-[#991B1B]" />
+                        <ArrowUpRight className="w-4 h-4 text-[#1267DC]" />
                       )}
                     </div>
                     <div>
-                      <p className="text-sm text-[#1A1111]">{tx.type}</p>
-                      <p className="text-xs text-[#6E5656] mt-0.5">
+                      <p className="text-sm font-medium text-[#0F172A]">{tx.type}</p>
+                      <p className="text-xs text-[#64748B] mt-0.5">
                         {tx.method} · {tx.reference} ·{' '}
                         <span
-                          className={
+                          className={`font-medium ${
                             isFailed
                               ? 'text-[#DC2626]'
                               : isPending
                                 ? 'text-[#B45309]'
                                 : 'text-[#15803D]'
-                          }
+                          }`}
                         >
                           {tx.status === 'Completed' ? 'Approved' : tx.status}
                         </span>
                       </p>
-                      <p className="text-[11px] text-[#6E5656] mt-0.5">{tx.note}</p>
+                      <p className="text-[11px] text-[#64748B] mt-0.5">{tx.note}</p>
                       {tx.status === 'Pending' && tx.type === 'Deposit' && (
                         <button
                           type="button"
                           disabled={checkingId === tx.id}
                           onClick={() => handleCheckDeposit(tx.id)}
-                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#D6E4F0] bg-[#F0F7FF] hover:bg-[#E0EEFF] text-xs font-medium text-[#1267DC] cursor-pointer disabled:opacity-60"
                         >
-                          {checkingId === tx.id ? 'Checking...' : 'Check payment'}
+                          {checkingId === tx.id ? 'Checking...' : 'Check status'}
                         </button>
                       )}
                       {tx.status === 'Processing' && tx.type === 'Withdrawal' && (
@@ -1117,23 +1030,23 @@ export const PaymentHistoryModal: React.FC<{
                           type="button"
                           disabled={checkingId === tx.id}
                           onClick={() => handleCheckWithdraw(tx.id)}
-                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#D6E4F0] bg-[#F0F7FF] hover:bg-[#E0EEFF] text-xs font-medium text-[#1267DC] cursor-pointer disabled:opacity-60"
                         >
-                          {checkingId === tx.id ? 'Checking...' : 'Check payout'}
+                          {checkingId === tx.id ? 'Checking...' : 'Check status'}
                         </button>
                       )}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
                     <p
-                      className={`tabular-nums text-sm ${
+                      className={`font-semibold tabular-nums text-sm ${
                         isFailed
                           ? 'text-[#DC2626]'
                           : isPending
                             ? 'text-[#B45309]'
                             : positive
                               ? 'text-[#15803D]'
-                              : 'text-[#1A1111]'
+                              : 'text-[#0F172A]'
                       }`}
                     >
                       {positive ? '+' : '-'}
@@ -1144,7 +1057,7 @@ export const PaymentHistoryModal: React.FC<{
                         Net sent: {formatUGX(tx.netAmount)}
                       </p>
                     )}
-                    <p className="text-[11px] text-[#6E5656] mt-0.5 tabular-nums">
+                    <p className="text-[11px] text-[#64748B] mt-0.5 tabular-nums">
                       {new Date(tx.createdAt).toLocaleDateString()}
                     </p>
                   </div>
@@ -1187,10 +1100,10 @@ export const NotificationsModal: React.FC<{
       const nextState = await glowApi.checkDeposit(txId);
       onUpdated?.(
         nextState,
-        nextState.gatewayMessage ||
-          (nextState.gatewayConfirmed
-            ? 'Deposit confirmed by payment gateway.'
-            : 'Waiting for customer PIN confirmation on phone.')
+        nextState.statusMessage ||
+          (nextState.confirmed
+            ? 'Deposit approved and credited to your wallet.'
+            : 'Deposit request is still awaiting verification.')
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to verify deposit status.');
@@ -1206,10 +1119,10 @@ export const NotificationsModal: React.FC<{
       const nextState = await glowApi.checkWithdraw(txId);
       onUpdated?.(
         nextState,
-        nextState.gatewayMessage ||
-          (nextState.gatewayConfirmed
-            ? 'Withdrawal confirmed by payment gateway.'
-            : 'Withdrawal is awaiting payment gateway confirmation.')
+        nextState.statusMessage ||
+          (nextState.confirmed
+            ? 'Withdrawal completed.'
+            : 'Withdrawal request is still awaiting verification.')
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to verify payout status.');
@@ -1227,10 +1140,10 @@ export const NotificationsModal: React.FC<{
               key={tab}
               type="button"
               onClick={() => setFilter(tab)}
-              className={`min-h-[38px] px-3.5 rounded-xl text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 filter === tab
-                  ? 'bg-[#DCEBFF] text-[#991B1B] border border-[#991B1B]/30'
-                  : 'bg-[#F3F8FF] text-[#6E5656] border border-[#CFE0F5] hover:text-[#1A1111]'
+                  ? 'glow-primary-gradient text-white border border-transparent shadow-xs'
+                  : 'bg-[#F0F7FF] text-[#64748B] border border-[#D6E4F0] hover:text-[#0D3B73]'
               }`}
             >
               {tab}
@@ -1246,11 +1159,11 @@ export const NotificationsModal: React.FC<{
 
         {filtered.length === 0 ? (
           <div className="py-10 text-center space-y-2">
-            <Bell className="w-6 h-6 text-[#991B1B] mx-auto" />
-            <p className="text-sm text-[#6E5656]">No account activities recorded yet.</p>
+            <Bell className="w-6 h-6 text-[#1267DC] mx-auto" />
+            <p className="text-sm text-[#64748B]">No account activities recorded yet.</p>
           </div>
         ) : (
-          <div className="divide-y divide-[#DCE8F7]">
+          <div className="divide-y divide-[#E2ECF7]">
             {filtered.map((tx) => {
               const positive = tx.amount > 0;
               const negative = tx.amount < 0;
@@ -1259,40 +1172,40 @@ export const NotificationsModal: React.FC<{
               return (
                 <div key={tx.id} className="py-3.5 flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#E8F2FF] border border-[#CFE0F5] flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#E0EEFF] border border-[#D6E4F0] flex items-center justify-center shrink-0 mt-0.5">
                       {positive ? (
                         <ArrowDownLeft className="w-4 h-4 text-[#15803D]" />
                       ) : negative ? (
-                        <ArrowUpRight className="w-4 h-4 text-[#991B1B]" />
+                        <ArrowUpRight className="w-4 h-4 text-[#1267DC]" />
                       ) : (
-                        <Bell className="w-4 h-4 text-[#991B1B]" />
+                        <Bell className="w-4 h-4 text-[#1267DC]" />
                       )}
                     </div>
                     <div>
-                      <p className="text-sm text-[#1A1111]">{tx.type}</p>
-                      <p className="text-xs text-[#6E5656] mt-0.5">
+                      <p className="text-sm font-medium text-[#0F172A]">{tx.type}</p>
+                      <p className="text-xs text-[#64748B] mt-0.5">
                         {tx.method} · {tx.reference} ·{' '}
                         <span
-                          className={
+                          className={`font-medium ${
                             isFailed
                               ? 'text-[#DC2626]'
                               : isPending
                                 ? 'text-[#B45309]'
                                 : 'text-[#15803D]'
-                          }
+                          }`}
                         >
                           {tx.status}
                         </span>
                       </p>
-                      <p className="text-[11px] text-[#5A4747] mt-0.5 leading-relaxed">{tx.note}</p>
+                      <p className="text-[11px] text-[#475569] mt-0.5 leading-relaxed">{tx.note}</p>
                       {tx.status === 'Pending' && tx.type === 'Deposit' && (
                         <button
                           type="button"
                           disabled={checkingId === tx.id}
                           onClick={() => handleCheckDeposit(tx.id)}
-                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#D6E4F0] bg-[#F0F7FF] hover:bg-[#E0EEFF] text-xs font-medium text-[#1267DC] cursor-pointer disabled:opacity-60"
                         >
-                          {checkingId === tx.id ? 'Checking...' : 'Check payment'}
+                          {checkingId === tx.id ? 'Checking...' : 'Check status'}
                         </button>
                       )}
                       {tx.status === 'Processing' && tx.type === 'Withdrawal' && (
@@ -1300,16 +1213,16 @@ export const NotificationsModal: React.FC<{
                           type="button"
                           disabled={checkingId === tx.id}
                           onClick={() => handleCheckWithdraw(tx.id)}
-                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                          className="mt-2 min-h-[34px] px-3 rounded-lg border border-[#D6E4F0] bg-[#F0F7FF] hover:bg-[#E0EEFF] text-xs font-medium text-[#1267DC] cursor-pointer disabled:opacity-60"
                         >
-                          {checkingId === tx.id ? 'Checking...' : 'Check payout'}
+                          {checkingId === tx.id ? 'Checking...' : 'Check status'}
                         </button>
                       )}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
                     <p
-                      className={`tabular-nums text-sm ${
+                      className={`font-semibold tabular-nums text-sm ${
                         isFailed
                           ? 'text-[#DC2626]'
                           : isPending
@@ -1317,15 +1230,15 @@ export const NotificationsModal: React.FC<{
                             : positive
                               ? 'text-[#15803D]'
                               : negative
-                                ? 'text-[#1A1111]'
-                                : 'text-[#6E5656]'
+                                ? 'text-[#0F172A]'
+                                : 'text-[#64748B]'
                       }`}
                     >
                       {tx.amount === 0
                         ? 'Notice'
                         : `${positive ? '+' : '-'}${formatUGX(Math.abs(tx.amount))}`}
                     </p>
-                    <p className="text-[11px] text-[#6E5656] mt-0.5 tabular-nums">
+                    <p className="text-[11px] text-[#64748B] mt-0.5 tabular-nums">
                       {new Date(tx.createdAt).toLocaleString('en-GB', {
                         day: '2-digit',
                         month: 'short',
@@ -1381,36 +1294,36 @@ export const ActivatePlanModal: React.FC<{
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-xs tracking-[0.18em] text-[#991B1B] uppercase">
+            <p className="text-xs font-semibold tracking-[0.16em] text-[#1267DC] uppercase">
               Purchase Confirmed
             </p>
-            <h4 className="font-display text-2xl text-[#1A1111] tracking-tight">
+            <h4 className="font-display font-bold text-2xl text-[#0D3B73] tracking-tight">
               GLOW PRODUCT PURCHASED
             </h4>
-            <p className="text-sm text-[#5A4747] leading-relaxed max-w-sm mx-auto">
-              <span className="text-[#1A1111]">{plan.productName}</span> is now active on
-              your account. Automatic payout of{' '}
-              <span className="text-[#15803D] tabular-nums">
+            <p className="text-sm text-[#475569] leading-relaxed max-w-sm mx-auto">
+              <span className="font-semibold text-[#0F172A]">{plan.productName}</span> is now active
+              on your account. Automatic payout of{' '}
+              <span className="font-semibold text-[#15803D] tabular-nums">
                 +{formatUGX(plan.dailyIncome)}
               </span>{' '}
               will reflect automatically at midnight (00:00 EAT) across {plan.cycleDays} days.
             </p>
           </div>
 
-          <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2 text-xs text-left">
+          <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-4 space-y-2 text-xs text-left">
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Product</span>
-              <span className="text-[#1A1111]">{plan.productName}</span>
+              <span className="text-[#64748B]">Product</span>
+              <span className="font-medium text-[#0F172A]">{plan.productName}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Amount Paid</span>
-              <span className="text-[#991B1B] tabular-nums">
+              <span className="text-[#64748B]">Amount Paid</span>
+              <span className="font-semibold text-[#1267DC] tabular-nums">
                 {formatUGX(plan.investAmount)}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E5656]">Total Return ({plan.cycleDays} Days)</span>
-              <span className="text-[#15803D] tabular-nums">
+              <span className="text-[#64748B]">Total Return ({plan.cycleDays} Days)</span>
+              <span className="font-semibold text-[#15803D] tabular-nums">
                 {formatUGX(plan.totalIncome)}
               </span>
             </div>
@@ -1420,7 +1333,7 @@ export const ActivatePlanModal: React.FC<{
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[46px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#3F2E2E] cursor-pointer"
+              className="flex-1 min-h-[46px] rounded-xl border border-[#CBD5E1] bg-[#F8FBFF] hover:bg-[#E0EEFF] text-xs font-semibold text-[#475569] cursor-pointer"
             >
               Done
             </button>
@@ -1433,7 +1346,7 @@ export const ActivatePlanModal: React.FC<{
                   onClose();
                 }
               }}
-              className="flex-1 min-h-[46px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs cursor-pointer"
+              className="flex-1 min-h-[46px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-xs cursor-pointer"
             >
               View My Plans
             </button>
@@ -1447,7 +1360,7 @@ export const ActivatePlanModal: React.FC<{
     <ModalContainer title={`Activate ${plan.productName}`} onClose={onClose}>
       <div className="space-y-5">
         {plan.image && (
-          <div className="rounded-2xl overflow-hidden border border-[#CFE0F5] aspect-[16/9] bg-[#E8F2FF]">
+          <div className="rounded-2xl overflow-hidden border border-[#D6E4F0] aspect-[16/9] bg-[#E8F2FF]">
             <img
               src={plan.image}
               alt={plan.productName}
@@ -1457,42 +1370,42 @@ export const ActivatePlanModal: React.FC<{
           </div>
         )}
 
-        <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2.5">
+        <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-4 space-y-2.5">
           <div className="flex justify-between text-xs">
-            <span className="text-[#6E5656]">Product</span>
-            <span className="text-[#1A1111]">{plan.productName}</span>
+            <span className="text-[#64748B]">Product</span>
+            <span className="font-medium text-[#0F172A]">{plan.productName}</span>
           </div>
           <div className="flex justify-between text-xs">
-            <span className="text-[#6E5656]">Category</span>
-            <span className="text-[#3F2E2E]">{plan.productCategory}</span>
+            <span className="text-[#64748B]">Category</span>
+            <span className="text-[#475569]">{plan.productCategory}</span>
           </div>
           <div className="flex justify-between text-xs">
-            <span className="text-[#6E5656]">Cycle Duration</span>
-            <span className="text-[#1A1111] tabular-nums">{plan.cycleDays} Days</span>
+            <span className="text-[#64748B]">Cycle Duration</span>
+            <span className="font-medium text-[#0F172A] tabular-nums">{plan.cycleDays} Days</span>
           </div>
           <div className="flex justify-between text-xs">
-            <span className="text-[#6E5656]">Daily Income (Midnight)</span>
-            <span className="text-[#15803D] tabular-nums">
+            <span className="text-[#64748B]">Daily Income (Midnight)</span>
+            <span className="font-semibold text-[#15803D] tabular-nums">
               +{formatUGX(plan.dailyIncome)} / day
             </span>
           </div>
-          <div className="flex justify-between text-xs pt-2 border-t border-[#CFE0F5]">
-            <span className="text-[#3F2E2E]">Total Return (60 Days)</span>
-            <span className="text-[#991B1B] tabular-nums">
+          <div className="flex justify-between text-xs pt-2 border-t border-[#D6E4F0]">
+            <span className="font-medium text-[#0D3B73]">Total Return (60 Days)</span>
+            <span className="font-semibold text-[#1267DC] tabular-nums">
               {formatUGX(plan.totalIncome)}
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-2">
-          <p className="text-xs text-[#1A1111]">Funding Source</p>
+        <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-4 space-y-2">
+          <p className="text-xs font-semibold text-[#0D3B73]">Funding Source</p>
           <div className="flex justify-between text-xs">
-            <span className="text-[#6E5656]">Main Wallet (Deposits &amp; Income)</span>
-            <span className="text-[#1A1111] tabular-nums">
+            <span className="text-[#64748B]">Main Wallet (Deposits &amp; Income)</span>
+            <span className="font-semibold text-[#0F172A] tabular-nums">
               {formatUGX(user.withdrawableWallet)}
             </span>
           </div>
-          <p className="text-[11px] text-[#6E5656] leading-relaxed pt-1">
+          <p className="text-[11px] text-[#64748B] leading-relaxed pt-1">
             Welcome bonus and daily check-in credits ({formatUGX(user.bonusWallet)}) cannot buy VIP
             plans or generate referral bonuses; they unlock for withdrawal after a successful deposit.
           </p>
@@ -1506,9 +1419,9 @@ export const ActivatePlanModal: React.FC<{
 
         {shortfall > 0 ? (
           <div className="space-y-3">
-            <div className="rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] px-4 py-3 text-xs text-[#991B1B]">
-              Deposit <span className="tabular-nums">{formatUGX(shortfall)}</span> more
-              to activate {plan.productName}.
+            <div className="rounded-xl border border-[#D6E4F0] bg-[#F0F7FF] px-4 py-3 text-xs text-[#0D3B73]">
+              Deposit <span className="font-semibold tabular-nums">{formatUGX(shortfall)}</span>{' '}
+              more to activate {plan.productName}.
             </div>
             <button
               type="button"
@@ -1516,7 +1429,7 @@ export const ActivatePlanModal: React.FC<{
                 onClose();
                 onGoToDeposit();
               }}
-              className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm cursor-pointer"
+              className="w-full min-h-[48px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-sm cursor-pointer shadow-[0_6px_16px_rgba(22,163,74,0.28)]"
             >
               Deposit Funds Now
             </button>
@@ -1526,7 +1439,7 @@ export const ActivatePlanModal: React.FC<{
             type="button"
             disabled={loading}
             onClick={handleConfirm}
-            className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            className="w-full min-h-[48px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shadow-[0_6px_16px_rgba(22,163,74,0.28)]"
           >
             <CheckCircle2 className="w-4 h-4" />
             <span>

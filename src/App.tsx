@@ -82,12 +82,12 @@ export default function App() {
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen glow-site-bg text-[#1A1111] flex items-center justify-center">
+      <div className="min-h-screen glow-site-bg text-[#0F172A] flex items-center justify-center">
         <div className="text-center space-y-2">
-          <p className="font-display text-lg tracking-[0.2em] text-[#991B1B]">
+          <p className="font-display text-lg tracking-[0.18em] text-[#0D3B73]">
             GLOW UGANDA
           </p>
-          <p className="text-xs text-[#6E5656]">Loading GLOW UGANDA workspace...</p>
+          <p className="text-xs font-normal text-[#64748B]">Loading GLOW UGANDA workspace...</p>
         </div>
       </div>
     );
@@ -105,7 +105,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen glow-site-bg text-[#1A1111] pb-24 md:pb-12">
+    <div className="min-h-screen glow-site-bg text-[#0F172A] pb-24 md:pb-12">
       <TopHeader
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -116,16 +116,16 @@ export default function App() {
 
       {toast && (
         <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-4">
-          <div className="rounded-2xl bg-[#F3F8FF] border border-[#991B1B]/30 px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm text-[#1A1111] shadow-xs">
+          <div className="rounded-2xl bg-white border border-[#BFD7F2] px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm font-medium text-[#0F172A] shadow-xs">
             <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-[#991B1B] shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
               <span>{toast}</span>
             </div>
             <button
               type="button"
               onClick={() => setToast(null)}
               aria-label="Dismiss message"
-              className="w-8 h-8 flex items-center justify-center text-[#6E5656] hover:text-[#1A1111] cursor-pointer"
+              className="w-8 h-8 flex items-center justify-center text-[#64748B] hover:text-[#0D3B73] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -192,13 +192,11 @@ export default function App() {
           onClose={() => setShowDeposit(false)}
           onRequestCreated={(nextState) => {
             setDashboard(nextState);
-            showSuccessToast(
-              'Mobile money prompt sent. Confirm PIN on your phone within 5 minutes or the request will expire.'
-            );
+            showSuccessToast('Deposit request submitted and awaiting verification.');
           }}
           onConfirmed={(nextState) => {
             setDashboard(nextState);
-            showSuccessToast('Deposit confirmed by payment gateway and added to your wallet.');
+            showSuccessToast('Deposit approved and added to your wallet.');
           }}
           onStatusSync={setDashboard}
         />
@@ -222,11 +220,11 @@ export default function App() {
           }}
           onRequestCreated={(nextState) => {
             setDashboard(nextState);
-            showSuccessToast('Withdrawal submitted and awaiting payment gateway confirmation.');
+            showSuccessToast('Withdrawal request submitted and awaiting processing.');
           }}
           onSuccess={(nextState) => {
             setDashboard(nextState);
-            showSuccessToast('Withdrawal confirmed by payment gateway.');
+            showSuccessToast('Withdrawal payout completed.');
           }}
         />
       )}

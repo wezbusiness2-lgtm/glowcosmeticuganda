@@ -17,14 +17,6 @@ import type {
   WalletTransaction,
   WithdrawPayoutMethod,
 } from '../src/types/glow';
-import {
-  initiateGatewayDeposit,
-  initiateGatewayWithdraw,
-  scanObpayMerchantAccount,
-  verifyGatewayDeposit,
-  verifyGatewayWebhookRequest,
-  verifyGatewayWithdraw,
-} from './paymentGateway';
 
 export interface ChatSocketLike {
   readyState: number;
@@ -115,58 +107,6 @@ function verifyPassword(password: string, hash: string, salt: string): boolean {
   const stored = Buffer.from(hash, 'hex');
   if (candidate.length !== stored.length) return false;
   return crypto.timingSafeEqual(candidate, stored);
-}
-
-function isPublicHttpsUrl(rawUrl: string): URL | null {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:') return null;
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host === '169.254.169.254' ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal')
-    ) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function resolvePublicWebhookUrl(req: IncomingMessage): string | undefined {
-  const envUrl = process.env.APP_URL?.trim();
-  if (envUrl) {
-    const parsedEnv = isPublicHttpsUrl(envUrl);
-    if (parsedEnv) {
-      return `${parsedEnv.origin}/api/payments/pesajet/webhook`;
-    }
-  }
-  const protoHeader = req.headers['x-forwarded-proto'];
-  const proto = (Array.isArray(protoHeader) ? protoHeader[0] : protoHeader || '')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
-  const hostHeader = req.headers['x-forwarded-host'] || req.headers.host;
-  const host = (Array.isArray(hostHeader) ? hostHeader[0] : hostHeader || '').split(',')[0].trim();
-  if (proto === 'https' && host) {
-    const parsedReq = isPublicHttpsUrl(`https://${host}`);
-    if (parsedReq) {
-      return `${parsedReq.origin}/api/payments/pesajet/webhook`;
-    }
-  }
-  if (IS_SERVERLESS) {
-    return 'https://glowbeauty-cosmetic-ugandxyz.online/api/payments/pesajet/webhook';
-  }
-  return undefined;
 }
 
 const REFERRAL_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -337,6 +277,28 @@ interface UpstashConfig {
   url: string;
   token: string;
   key: string;
+}
+
+function isPublicHttpsUrl(raw: string): URL | null {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:') return null;
+    const host = u.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.endsWith('.local') ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return null;
+    }
+    return u;
+  } catch {
+    return null;
+  }
 }
 
 function getUpstashConfig(): UpstashConfig | null {
@@ -551,8 +513,7 @@ function expireStaleDepositsForUser(userId: string): boolean {
       : createdMs + DEPOSIT_EXPIRY_MS;
     if (Number.isFinite(expiresMs) && nowMs >= expiresMs) {
       tx.status = 'Expired';
-      tx.gatewayStatus = 'EXPIRED';
-      tx.note = `Deposit request expired after 5 minutes without PIN approval (${tx.phoneNumber || tx.method})`;
+      tx.note = `Deposit request expired after 5 minutes (${tx.phoneNumber || tx.method})`;
       changed = true;
     }
   }
@@ -1558,8 +1519,6 @@ export function createApiApp(options?: {
               ? fullName.trim()
               : user.fullName;
 
-        const gatewayEmail = user.email || undefined;
-
         const rounded = Math.round(numAmount);
         const fee = Math.round(rounded * (GLOW_FUNDING_RULES.depositFeePercent / 100));
         const chargedAmount = rounded + fee;
@@ -1567,8 +1526,6 @@ export function createApiApp(options?: {
         const createdAtIso = new Date(nowMs).toISOString();
         const expiresAtIso = new Date(nowMs + DEPOSIT_EXPIRY_MS).toISOString();
         const txId = `tx_${crypto.randomBytes(5).toString('hex')}`;
-        const gatewayReference = crypto.randomUUID();
-        const callbackUrl = resolvePublicWebhookUrl(req);
         const tx: WalletTransaction = {
           id: txId,
           type: 'Deposit',
@@ -1581,41 +1538,10 @@ export function createApiApp(options?: {
           status: 'Pending',
           createdAt: createdAtIso,
           expiresAt: expiresAtIso,
-          note: `Awaiting ${resolvedMethod} PIN confirmation via payment gateway on ${normalizedLocal} (${cleanName}) · Expires in 5 mins`,
+          note: `Deposit request via ${resolvedMethod} on ${normalizedLocal} (${cleanName}) · Awaiting verification · Expires in 5 mins`,
           phoneNumber: normalizedLocal,
           accountName: cleanName,
-          gatewayReference,
-          gatewayStatus: 'PENDING_PIN',
         };
-
-        const gw = await initiateGatewayDeposit({
-          tx,
-          email: gatewayEmail,
-          phoneNumber: normalizedLocal,
-          fullName: cleanName,
-          callbackUrl,
-        });
-        if (gw.configured && !gw.accepted) {
-          sendJson(res, 400, { error: gw.message });
-          return;
-        }
-
-        tx.gatewayProvider = gw.provider;
-        if (gw.gatewayTxId) {
-          tx.gatewayTxId = gw.gatewayTxId;
-        }
-        if (gw.gatewayReference) {
-          tx.gatewayReference = gw.gatewayReference;
-        }
-
-        if (gw.immediateStatus === 'confirmed') {
-          tx.status = 'Approved';
-          tx.gatewayStatus = 'PIN_CONFIRMED';
-          tx.note = `Confirmed automatically by ${gw.provider} after ${resolvedMethod} PIN approval (${normalizedLocal})`;
-          user.withdrawableWallet += tx.amount;
-        } else {
-          tx.note = `Awaiting ${resolvedMethod} PIN confirmation via ${gw.provider} on ${normalizedLocal} (${cleanName}) · Expires in 5 mins`;
-        }
 
         store.transactions[user.id] = store.transactions[user.id] || [];
         store.transactions[user.id].unshift(tx);
@@ -1624,8 +1550,8 @@ export function createApiApp(options?: {
         sendJson(res, 200, {
           ...buildDashboard(user),
           pendingRequestId: txId,
-          gatewayConfirmed: gw.immediateStatus === 'confirmed',
-          gatewayMessage: gw.message,
+          confirmed: false,
+          statusMessage: 'Deposit request submitted and awaiting verification.',
         });
         return;
       }
@@ -1649,8 +1575,8 @@ export function createApiApp(options?: {
         if (tx.status === 'Approved' || tx.status === 'Completed') {
           sendJson(res, 200, {
             ...buildDashboard(user),
-            gatewayConfirmed: true,
-            gatewayMessage: 'Deposit already confirmed by payment gateway.',
+            confirmed: true,
+            statusMessage: 'Deposit confirmed and credited to your wallet.',
           });
           return;
         }
@@ -1658,8 +1584,8 @@ export function createApiApp(options?: {
         if (tx.status === 'Expired') {
           sendJson(res, 200, {
             ...buildDashboard(user),
-            gatewayConfirmed: false,
-            gatewayMessage:
+            confirmed: false,
+            statusMessage:
               'This deposit request expired after 5 minutes without approval. Please start a new deposit.',
           });
           return;
@@ -1668,50 +1594,16 @@ export function createApiApp(options?: {
         if (tx.status === 'Failed') {
           sendJson(res, 200, {
             ...buildDashboard(user),
-            gatewayConfirmed: false,
-            gatewayMessage: 'Payment gateway reported this deposit failed or expired.',
+            confirmed: false,
+            statusMessage: 'This deposit request could not be completed.',
           });
           return;
         }
 
-        const check = await verifyGatewayDeposit(tx);
-        if (check.gatewayTxId) {
-          tx.gatewayTxId = check.gatewayTxId;
-        }
-        tx.gatewayProvider = check.provider;
-
-        if (check.outcome === 'confirmed') {
-          tx.status = 'Approved';
-          tx.gatewayStatus = 'PIN_CONFIRMED';
-          tx.note = `Confirmed by ${check.provider} after ${tx.method} PIN approval (${tx.phoneNumber || user.phone})`;
-          user.withdrawableWallet += tx.amount;
-          saveStore(store);
-          sendJson(res, 200, {
-            ...buildDashboard(user),
-            gatewayConfirmed: true,
-            gatewayMessage: check.message,
-          });
-          return;
-        }
-
-        if (check.outcome === 'failed') {
-          tx.status = 'Failed';
-          tx.gatewayStatus = 'FAILED';
-          tx.note = `${tx.method} PIN confirmation failed or expired via ${check.provider}`;
-          saveStore(store);
-          sendJson(res, 200, {
-            ...buildDashboard(user),
-            gatewayConfirmed: false,
-            gatewayMessage: check.message,
-          });
-          return;
-        }
-
-        saveStore(store);
         sendJson(res, 200, {
           ...buildDashboard(user),
-          gatewayConfirmed: false,
-          gatewayMessage: check.message,
+          confirmed: false,
+          statusMessage: 'Deposit request is still awaiting verification.',
         });
         return;
       }
@@ -1799,8 +1691,6 @@ export function createApiApp(options?: {
               : 'Withdrawable Wallet';
 
         const txId = `tx_${crypto.randomBytes(5).toString('hex')}`;
-        const gatewayReference = crypto.randomUUID();
-        const callbackUrl = resolvePublicWebhookUrl(req);
         const tx: WalletTransaction = {
           id: txId,
           type: 'Withdrawal',
@@ -1812,40 +1702,10 @@ export function createApiApp(options?: {
           reference: generateReference('WDR'),
           status: 'Processing',
           createdAt: new Date().toISOString(),
-          note: `Exact payout ${netAmount.toLocaleString('en-US')} UGX to ${bondedDestination} (15% fee ${fee.toLocaleString('en-US')} UGX) · Awaiting gateway confirmation`,
-          gatewayReference,
-          gatewayStatus: 'PENDING_GATEWAY',
+          note: `Exact payout ${netAmount.toLocaleString('en-US')} UGX to ${bondedDestination} (15% fee ${fee.toLocaleString('en-US')} UGX) · Awaiting processing`,
           bonusDeducted,
           mainDeducted,
         };
-
-        const gw = await initiateGatewayWithdraw({
-          tx,
-          bondedAccount: user.boundWithdrawAccount,
-          callbackUrl,
-        });
-        if (gw.configured && !gw.accepted) {
-          user.bonusWallet += bonusDeducted;
-          user.withdrawableWallet += mainDeducted;
-          sendJson(res, 400, { error: gw.message });
-          return;
-        }
-
-        tx.gatewayProvider = gw.provider;
-        if (gw.gatewayTxId) {
-          tx.gatewayTxId = gw.gatewayTxId;
-        }
-        if (gw.gatewayReference) {
-          tx.gatewayReference = gw.gatewayReference;
-        }
-
-        if (gw.immediateStatus === 'confirmed') {
-          tx.status = 'Completed';
-          tx.gatewayStatus = 'CONFIRMED';
-          tx.note = `${tx.note.replace(' · Awaiting gateway confirmation', '')} · Confirmed automatically by ${gw.provider}`;
-        } else {
-          tx.note = `Exact payout ${netAmount.toLocaleString('en-US')} UGX to ${bondedDestination} (15% fee ${fee.toLocaleString('en-US')} UGX) · Awaiting ${gw.provider} confirmation`;
-        }
 
         store.transactions[user.id] = store.transactions[user.id] || [];
         store.transactions[user.id].unshift(tx);
@@ -1854,8 +1714,8 @@ export function createApiApp(options?: {
         sendJson(res, 200, {
           ...buildDashboard(user),
           pendingRequestId: txId,
-          gatewayConfirmed: gw.immediateStatus === 'confirmed',
-          gatewayMessage: gw.message,
+          confirmed: false,
+          statusMessage: 'Withdrawal request submitted and awaiting processing.',
         });
         return;
       }
@@ -1876,8 +1736,8 @@ export function createApiApp(options?: {
         if (tx.status === 'Completed' || tx.status === 'Approved') {
           sendJson(res, 200, {
             ...buildDashboard(user),
-            gatewayConfirmed: true,
-            gatewayMessage: 'Withdrawal already confirmed by payment gateway.',
+            confirmed: true,
+            statusMessage: 'Withdrawal confirmed and completed.',
           });
           return;
         }
@@ -1885,292 +1745,17 @@ export function createApiApp(options?: {
         if (tx.status === 'Failed') {
           sendJson(res, 200, {
             ...buildDashboard(user),
-            gatewayConfirmed: false,
-            gatewayMessage: 'Payment gateway reported this payout failed; funds were returned.',
+            confirmed: false,
+            statusMessage: 'This withdrawal could not be completed; funds were returned to your wallet.',
           });
           return;
         }
 
-        const check = await verifyGatewayWithdraw(tx);
-        tx.gatewayProvider = check.provider;
-        if (check.gatewayTxId) {
-          tx.gatewayTxId = check.gatewayTxId;
-        }
-
-        if (check.outcome === 'confirmed') {
-          tx.status = 'Completed';
-          tx.gatewayStatus = 'CONFIRMED';
-          tx.note = `${tx.note.replace(' · Awaiting gateway confirmation', '')} · Confirmed by ${check.provider}`;
-          saveStore(store);
-          sendJson(res, 200, {
-            ...buildDashboard(user),
-            gatewayConfirmed: true,
-            gatewayMessage: check.message,
-          });
-          return;
-        }
-
-        if (check.outcome === 'failed') {
-          tx.status = 'Failed';
-          tx.gatewayStatus = 'FAILED';
-          user.bonusWallet += tx.bonusDeducted ?? 0;
-          user.withdrawableWallet += tx.mainDeducted ?? 0;
-          tx.note = `Payout failed via ${check.provider} · Funds returned to wallet`;
-          saveStore(store);
-          sendJson(res, 200, {
-            ...buildDashboard(user),
-            gatewayConfirmed: false,
-            gatewayMessage: check.message,
-          });
-          return;
-        }
-
-        saveStore(store);
         sendJson(res, 200, {
           ...buildDashboard(user),
-          gatewayConfirmed: false,
-          gatewayMessage: check.message,
+          confirmed: false,
+          statusMessage: 'Withdrawal request is still awaiting processing.',
         });
-        return;
-      }
-
-      // Gateway Webhook
-      if (
-        method === 'POST' &&
-        (pathname === '/api/payments/gateway/webhook' ||
-          pathname === '/api/payments/pesajet/webhook' ||
-          pathname === '/api/payments/pesajet/deposit/webhook' ||
-          pathname === '/api/payments/pesajet/payout/webhook' ||
-          pathname === '/api/payments/obpay/webhook' ||
-          pathname === '/api/payments/obpay/deposit/webhook' ||
-          pathname === '/api/payments/obpay/payout/webhook')
-      ) {
-        const sigCheck = verifyGatewayWebhookRequest({
-          headers: req.headers,
-          rawBody: rawBody || JSON.stringify(body),
-        });
-
-        if (!sigCheck.configured) {
-          sendJson(res, 503, { error: 'Payment gateway webhook secret is not configured.' });
-          return;
-        }
-        if (!sigCheck.valid) {
-          sendJson(res, 401, { error: 'Invalid payment gateway webhook signature.' });
-          return;
-        }
-
-        const webhookBody = body as {
-          test?: boolean;
-          event?: string;
-          event_type?: string;
-          type?: string;
-          status?: string;
-          reference?: string;
-          tx_ref?: string;
-          transactionId?: string | number;
-          transaction?: {
-            uuid?: string;
-            id?: string | number;
-            tx_ref?: string;
-            reference?: string;
-            status?: string;
-            amount?: unknown;
-            currency?: string;
-          };
-          data?: {
-            uuid?: string;
-            id?: string | number;
-            tx_ref?: string;
-            reference?: string;
-            status?: string;
-            amount?: unknown;
-            currency?: string;
-            transaction?: {
-              uuid?: string;
-              id?: string | number;
-              tx_ref?: string;
-              reference?: string;
-              status?: string;
-              amount?: unknown;
-              currency?: string;
-            };
-          };
-        };
-
-        const rawEventType = String(
-          webhookBody.event_type || webhookBody.event || webhookBody.type || ''
-        )
-          .trim()
-          .toLowerCase();
-        const isExplicitTestEvent =
-          webhookBody.test === true ||
-          rawEventType === 'webhook.test' ||
-          rawEventType === 'test' ||
-          rawEventType === 'ping' ||
-          rawEventType.endsWith('.test');
-
-        const txNode =
-          webhookBody.transaction ?? webhookBody.data?.transaction ?? webhookBody.data;
-        const refCandidate = String(
-          txNode?.tx_ref ||
-            txNode?.reference ||
-            webhookBody.tx_ref ||
-            webhookBody.reference ||
-            ''
-        ).trim();
-        const gwIdCandidate = String(
-          txNode?.uuid || txNode?.id || webhookBody.transactionId || ''
-        ).trim();
-
-        if (isExplicitTestEvent && !refCandidate && !gwIdCandidate) {
-          sendJson(res, 200, { ok: true, test: true });
-          return;
-        }
-
-        if (!refCandidate && !gwIdCandidate) {
-          sendJson(res, 400, { error: 'Missing transaction reference.' });
-          return;
-        }
-
-        let targetUser: StoredUser | undefined;
-        let targetTx: WalletTransaction | undefined;
-        for (const u of store.users) {
-          const list = store.transactions[u.id] || [];
-          const found = list.find(
-            (t) =>
-              (refCandidate &&
-                (t.reference === refCandidate || t.gatewayReference === refCandidate)) ||
-              (gwIdCandidate && t.gatewayTxId === gwIdCandidate)
-          );
-          if (found) {
-            targetUser = u;
-            targetTx = found;
-            break;
-          }
-        }
-
-        if (!targetUser || !targetTx) {
-          if (isExplicitTestEvent || /^test([-_]|$)/i.test(refCandidate)) {
-            sendJson(res, 200, { ok: true, test: true });
-            return;
-          }
-          sendJson(res, 404, { error: 'Referenced transaction not found.' });
-          return;
-        }
-
-        if (expireStaleDepositsForUser(targetUser.id)) {
-          saveStore(store);
-        }
-
-        const rawStatus = String(txNode?.status || webhookBody.status || '').toLowerCase();
-        const eventType = String(webhookBody.event_type || webhookBody.event || '').toLowerCase();
-        const isSuccessHint =
-          rawStatus === 'successful' ||
-          rawStatus === 'completed' ||
-          rawStatus === 'approved' ||
-          eventType.endsWith('.completed') ||
-          eventType.endsWith('.successful');
-        const isFailHint =
-          rawStatus === 'failed' ||
-          rawStatus === 'cancelled' ||
-          rawStatus === 'reversed' ||
-          rawStatus === 'rejected' ||
-          rawStatus === 'expired' ||
-          eventType.endsWith('.failed') ||
-          eventType.endsWith('.cancelled');
-
-        const rawAmt = txNode?.amount;
-        const webhookAmount =
-          typeof rawAmt === 'number'
-            ? rawAmt
-            : typeof rawAmt === 'string' && rawAmt.trim()
-              ? Number(rawAmt.replace(/,/g, ''))
-              : rawAmt && typeof rawAmt === 'object'
-                ? Number((rawAmt as { raw?: unknown; value?: unknown }).raw ?? (rawAmt as { value?: unknown }).value)
-                : undefined;
-        const webhookCurrency =
-          rawAmt && typeof rawAmt === 'object' && typeof (rawAmt as { currency?: unknown }).currency === 'string'
-            ? String((rawAmt as { currency: string }).currency).toUpperCase()
-            : typeof txNode?.currency === 'string'
-              ? txNode.currency.toUpperCase()
-              : undefined;
-        const webhookCurrencyOk = !webhookCurrency || webhookCurrency === 'UGX';
-        const expectedDepositCharge = targetTx.chargedAmount ?? targetTx.amount;
-        const webhookAmountOk =
-          webhookAmount === undefined ||
-          (Number.isFinite(webhookAmount) && webhookAmount >= expectedDepositCharge);
-
-        if (targetTx.type === 'Deposit' && targetTx.status === 'Pending') {
-          if (gwIdCandidate && !targetTx.gatewayTxId) {
-            targetTx.gatewayTxId = gwIdCandidate;
-          }
-          const verified = await verifyGatewayDeposit(targetTx);
-          const confirmed = verified.configured
-            ? verified.outcome === 'confirmed' ||
-              (verified.outcome === 'pending' && isSuccessHint && webhookCurrencyOk && webhookAmountOk)
-            : isSuccessHint && webhookCurrencyOk && webhookAmountOk;
-          const failed = verified.configured ? verified.outcome === 'failed' : isFailHint;
-
-          if (confirmed) {
-            targetTx.status = 'Approved';
-            targetTx.gatewayStatus = 'PIN_CONFIRMED';
-            targetTx.gatewayProvider = verified.configured
-              ? verified.provider
-              : req.headers['x-marzpay-signature']
-                ? 'MarzPay'
-                : req.headers['x-obpay-signature'] || pathname.includes('/obpay/')
-                  ? 'OBPay'
-                  : 'PesaJet';
-            targetTx.note = `Confirmed by ${targetTx.gatewayProvider} after ${targetTx.method} PIN approval (${targetTx.phoneNumber || targetUser.phone})`;
-            targetUser.withdrawableWallet += targetTx.amount;
-            saveStore(store);
-          } else if (failed) {
-            targetTx.status = 'Failed';
-            targetTx.gatewayStatus = 'FAILED';
-            targetTx.note = `${targetTx.method} PIN confirmation failed or cancelled`;
-            saveStore(store);
-          }
-        } else if (targetTx.type === 'Withdrawal' && targetTx.status === 'Processing') {
-          if (gwIdCandidate && !targetTx.gatewayTxId) {
-            targetTx.gatewayTxId = gwIdCandidate;
-          }
-          const expectedWithdrawNet = targetTx.netAmount ?? Math.abs(targetTx.amount);
-          const webhookWithdrawAmountOk =
-            webhookAmount === undefined ||
-            (Number.isFinite(webhookAmount) && webhookAmount >= expectedWithdrawNet);
-          const verified = await verifyGatewayWithdraw(targetTx);
-          const confirmed = verified.configured
-            ? verified.outcome === 'confirmed' ||
-              (verified.outcome === 'pending' &&
-                isSuccessHint &&
-                webhookCurrencyOk &&
-                webhookWithdrawAmountOk)
-            : isSuccessHint && webhookCurrencyOk && webhookWithdrawAmountOk;
-          const failed = verified.configured ? verified.outcome === 'failed' : isFailHint;
-
-          if (confirmed) {
-            targetTx.status = 'Completed';
-            targetTx.gatewayStatus = 'CONFIRMED';
-            targetTx.gatewayProvider = verified.configured
-              ? verified.provider
-              : req.headers['x-marzpay-signature']
-                ? 'MarzPay'
-                : req.headers['x-obpay-signature'] || pathname.includes('/obpay/')
-                  ? 'OBPay'
-                  : 'PesaJet';
-            targetTx.note = `${targetTx.note.replace(/\s*·\s*Awaiting [^·]+ confirmation$/, '')} · Confirmed by ${targetTx.gatewayProvider}`;
-            saveStore(store);
-          } else if (failed) {
-            targetTx.status = 'Failed';
-            targetTx.gatewayStatus = 'FAILED';
-            targetUser.bonusWallet += targetTx.bonusDeducted ?? 0;
-            targetUser.withdrawableWallet += targetTx.mainDeducted ?? 0;
-            targetTx.note = `Payout failed via payment gateway · Funds returned to wallet`;
-            saveStore(store);
-          }
-        }
-
-        sendJson(res, 200, { ok: true });
         return;
       }
 
@@ -2395,81 +1980,6 @@ export function createApiApp(options?: {
       if (method === 'GET' && pathname === '/api/admin/overview') {
         if (!authenticateAdmin(req, res)) return;
         sendJson(res, 200, buildAdminOverview());
-        return;
-      }
-
-      if ((method === 'GET' || method === 'POST') && pathname === '/api/admin/obpay/scan') {
-        if (!authenticateAdmin(req, res)) return;
-        const rawObpayId =
-          method === 'POST'
-            ? typeof body.obpayId === 'string'
-              ? body.obpayId.trim()
-              : ''
-            : (new URL(req.url || '/', 'http://localhost').searchParams.get('obpayId') || '').trim();
-
-        if (rawObpayId && !/^[A-Za-z0-9._-]{2,80}$/.test(rawObpayId)) {
-          sendJson(res, 400, {
-            error:
-              'Enter a valid OBPay ID (2-80 letters, numbers, dots, dashes, or underscores).',
-          });
-          return;
-        }
-
-        const scan = await scanObpayMerchantAccount(rawObpayId || undefined);
-        const searchId = (rawObpayId || scan.merchantId || scan.accountId || '').toLowerCase();
-
-        let obpayDepositCount = 0;
-        let obpayWithdrawCount = 0;
-        let obpayPendingCount = 0;
-        const matchedTransactions: Array<{
-          id: string;
-          investorName: string;
-          type: WalletTransaction['type'];
-          amount: number;
-          status: WalletTransaction['status'];
-          reference: string;
-          gatewayTxId?: string;
-          createdAt: string;
-        }> = [];
-
-        for (const investor of store.users) {
-          const list = store.transactions[investor.id] || [];
-          for (const tx of list) {
-            const isObpayTx = String(tx.gatewayProvider || '').toLowerCase() === 'obpay';
-            if (isObpayTx) {
-              if (tx.type === 'Deposit') obpayDepositCount += 1;
-              if (tx.type === 'Withdrawal') obpayWithdrawCount += 1;
-              if (tx.status === 'Pending' || tx.status === 'Processing') obpayPendingCount += 1;
-            }
-            const idMatches = searchId
-              ? [tx.reference, tx.gatewayReference, tx.gatewayTxId, tx.id]
-                  .filter(Boolean)
-                  .some((val) => String(val).toLowerCase().includes(searchId))
-              : isObpayTx;
-            if (idMatches && matchedTransactions.length < 8) {
-              matchedTransactions.push({
-                id: tx.id,
-                investorName: investor.fullName,
-                type: tx.type,
-                amount: tx.amount,
-                status: tx.status,
-                reference: tx.reference,
-                gatewayTxId: tx.gatewayTxId,
-                createdAt: tx.createdAt,
-              });
-            }
-          }
-        }
-
-        sendJson(res, 200, {
-          ...scan,
-          localSummary: {
-            obpayDepositCount,
-            obpayWithdrawCount,
-            obpayPendingCount,
-            matchedTransactions,
-          },
-        });
         return;
       }
 

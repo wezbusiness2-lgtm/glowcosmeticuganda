@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Clock,
   Receipt,
-  Smartphone,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -72,10 +71,10 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
   const checkInStatus = (() => {
     if (!user.lastCheckInAt) return { ready: true, hoursLeft: 0 };
     const lastMs = new Date(user.lastCheckInAt).getTime();
-    const nowMs = Date.now();
-    const elapsed = nowMs - lastMs;
+    const currentMs = Date.now();
+    const elapsed = currentMs - lastMs;
     const cycleMs = 24 * 60 * 60 * 1000;
-    const sameDay = getKampalaDay(lastMs) === getKampalaDay(nowMs);
+    const sameDay = getKampalaDay(lastMs) === getKampalaDay(currentMs);
     if (elapsed >= cycleMs && !sameDay) return { ready: true, hoursLeft: 0 };
     return {
       ready: false,
@@ -104,19 +103,15 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
     setCheckingTxId(txId);
     try {
       const nextState = await glowApi.checkDeposit(txId);
-      if (nextState.gatewayConfirmed) {
-        onDashboardUpdated(
-          nextState,
-          nextState.gatewayMessage || 'Deposit confirmed by payment gateway and added to your wallet.'
-        );
-      } else {
-        onDashboardUpdated(
-          nextState,
-          nextState.gatewayMessage || 'Waiting for mobile money PIN confirmation on your phone.'
-        );
-      }
+      onDashboardUpdated(
+        nextState,
+        nextState.statusMessage ||
+          (nextState.confirmed
+            ? 'Deposit approved and added to your wallet.'
+            : 'Deposit request is awaiting verification.')
+      );
     } catch (err) {
-      setCheckInError(err instanceof Error ? err.message : 'Unable to verify deposit.');
+      setCheckInError(err instanceof Error ? err.message : 'Unable to check deposit.');
     } finally {
       setCheckingTxId(null);
     }
@@ -129,10 +124,10 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
       const nextState = await glowApi.checkWithdraw(txId);
       onDashboardUpdated(
         nextState,
-        nextState.gatewayMessage ||
-          (nextState.gatewayConfirmed
-            ? 'Withdrawal confirmed by payment gateway.'
-            : 'Withdrawal is still processing with payment gateway.')
+        nextState.statusMessage ||
+          (nextState.confirmed
+            ? 'Withdrawal payout completed.'
+            : 'Withdrawal is processing.')
       );
     } catch (err) {
       setCheckInError(err instanceof Error ? err.message : 'Unable to check withdrawal status.');
@@ -143,9 +138,6 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
 
   const activePendingDeposit = transactions.find(
     (t) => t.type === 'Deposit' && t.status === 'Pending'
-  );
-  const activeProcessingWithdraw = transactions.find(
-    (t) => t.type === 'Withdrawal' && t.status === 'Processing'
   );
   const pendingRemainingSeconds = activePendingDeposit
     ? getDepositRemainingSeconds(activePendingDeposit, nowMs)
@@ -170,64 +162,13 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
       .then((nextState) => {
         onDashboardUpdated(
           nextState,
-          nextState.gatewayMessage ||
-            'Deposit request expired after 5 minutes without approval.'
+          nextState.statusMessage || 'Deposit request expired after 5 minutes.'
         );
       })
       .catch(() => {
-        // Ignore transient network errors; card displays expired state
+        // Ignore transient sync errors
       });
   }, [activePendingDeposit, pendingRemainingSeconds, onDashboardUpdated]);
-
-  useEffect(() => {
-    const depId =
-      activePendingDeposit && getDepositRemainingSeconds(activePendingDeposit, Date.now()) > 0
-        ? activePendingDeposit.id
-        : null;
-    const wdrId = activeProcessingWithdraw?.id || null;
-    if (!depId && !wdrId) return;
-
-    let inFlight = false;
-    const poller = window.setInterval(async () => {
-      if (inFlight) return;
-      inFlight = true;
-      try {
-        if (depId) {
-          const nextState = await glowApi.checkDeposit(depId);
-          const updated = nextState.transactions.find((t) => t.id === depId);
-          if (nextState.gatewayConfirmed || (updated && updated.status !== 'Pending')) {
-            onDashboardUpdated(
-              nextState,
-              nextState.gatewayMessage ||
-                (nextState.gatewayConfirmed
-                  ? 'Deposit confirmed automatically and added to your wallet.'
-                  : 'Deposit status updated.')
-            );
-            return;
-          }
-        }
-        if (wdrId) {
-          const nextState = await glowApi.checkWithdraw(wdrId);
-          const updated = nextState.transactions.find((t) => t.id === wdrId);
-          if (nextState.gatewayConfirmed || (updated && updated.status !== 'Processing')) {
-            onDashboardUpdated(
-              nextState,
-              nextState.gatewayMessage ||
-                (nextState.gatewayConfirmed
-                  ? 'Withdrawal payout confirmed automatically.'
-                  : 'Withdrawal status updated.')
-            );
-          }
-        }
-      } catch {
-        // Ignore transient polling failures
-      } finally {
-        inFlight = false;
-      }
-    }, 6000);
-
-    return () => window.clearInterval(poller);
-  }, [activePendingDeposit?.id, activeProcessingWithdraw?.id, onDashboardUpdated]);
 
   const recentRequests = transactions
     .filter((t) => t.type === 'Deposit' || t.type === 'Withdrawal')
@@ -240,16 +181,16 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
         <button
           type="button"
           onClick={onOpenDeposit}
-          className="min-h-[96px] sm:min-h-[108px] p-4 sm:p-6 rounded-2xl glow-rose-surface border border-[#CFE0F5] hover:border-[#991B1B]/40 shadow-xs flex items-center gap-3 sm:gap-4 text-left transition-all duration-150 cursor-pointer"
+          className="min-h-[96px] sm:min-h-[108px] p-4 sm:p-6 rounded-2xl bg-white border border-[#D6E4F0] hover:border-[#2589F5] shadow-xs flex items-center gap-3 sm:gap-4 text-left transition-all duration-150 cursor-pointer"
         >
-          <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#DCEBFF] flex items-center justify-center shrink-0">
-            <ArrowDownCircle className="w-6 h-6 text-[#991B1B]" />
+          <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#DCFCE7] flex items-center justify-center shrink-0">
+            <ArrowDownCircle className="w-6 h-6 text-[#15803D]" />
           </span>
           <div className="min-w-0">
-            <p className="font-display text-base sm:text-xl text-[#1A1111] truncate">
+            <p className="font-display text-base sm:text-xl font-bold text-[#0D3B73] truncate">
               Deposit
             </p>
-            <p className="text-xs sm:text-sm text-[#6E5656] mt-0.5 truncate">
+            <p className="text-xs sm:text-sm font-normal text-[#64748B] mt-0.5 truncate">
               Add funds (Min 15k)
             </p>
           </div>
@@ -258,16 +199,16 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
         <button
           type="button"
           onClick={onOpenWithdraw}
-          className="min-h-[96px] sm:min-h-[108px] p-4 sm:p-6 rounded-2xl glow-rose-surface border border-[#CFE0F5] hover:border-[#991B1B]/40 shadow-xs flex items-center gap-3 sm:gap-4 text-left transition-all duration-150 cursor-pointer"
+          className="min-h-[96px] sm:min-h-[108px] p-4 sm:p-6 rounded-2xl bg-white border border-[#D6E4F0] hover:border-[#2589F5] shadow-xs flex items-center gap-3 sm:gap-4 text-left transition-all duration-150 cursor-pointer"
         >
-          <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#DCEBFF] flex items-center justify-center shrink-0">
-            <ArrowUpCircle className="w-6 h-6 text-[#991B1B]" />
+          <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#E0EEFF] flex items-center justify-center shrink-0">
+            <ArrowUpCircle className="w-6 h-6 text-[#1267DC]" />
           </span>
           <div className="min-w-0">
-            <p className="font-display text-base sm:text-xl text-[#1A1111] truncate">
+            <p className="font-display text-base sm:text-xl font-bold text-[#0D3B73] truncate">
               Withdraw
             </p>
-            <p className="text-xs sm:text-sm text-[#6E5656] mt-0.5 truncate">
+            <p className="text-xs sm:text-sm font-normal text-[#64748B] mt-0.5 truncate">
               {user.withdrawRestricted
                 ? 'Restricted'
                 : user.hasVipPlan
@@ -281,32 +222,32 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
       {/* Row 2: Available Wallet Balance Card */}
       <section
         aria-label="Wallet balance summary"
-        className="rounded-2xl glow-rose-surface border border-[#CFE0F5] p-5 sm:p-6 shadow-xs space-y-4"
+        className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 shadow-xs space-y-4"
       >
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <span className="w-14 h-14 rounded-2xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
-              <Wallet className="w-7 h-7 text-[#991B1B]" />
+            <span className="w-14 h-14 rounded-2xl glow-primary-gradient flex items-center justify-center shrink-0 shadow-xs">
+              <Wallet className="w-7 h-7 text-white" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs tracking-[0.12em] text-[#6E5656] uppercase">
+              <p className="text-xs font-medium tracking-[0.1em] text-[#64748B] uppercase">
                 AVAILABLE WALLET BALANCE
               </p>
-              <p className="mt-1 font-display text-2xl sm:text-4xl text-[#1A1111] tabular-nums tracking-tight">
+              <p className="mt-1 font-display text-2xl sm:text-4xl font-bold text-[#0D3B73] tabular-nums tracking-tight">
                 UGX {user.withdrawableWallet.toLocaleString('en-US')}
               </p>
             </div>
           </div>
 
           <div className="text-right hidden sm:block shrink-0">
-            <p className="text-xs text-[#6E5656]">Withdrawal Status</p>
+            <p className="text-xs font-normal text-[#64748B]">Withdrawal Status</p>
             <p
-              className={`text-sm mt-0.5 ${
+              className={`text-sm font-semibold mt-0.5 ${
                 user.withdrawRestricted
                   ? 'text-[#DC2626]'
                   : user.hasVipPlan
                     ? 'text-[#15803D]'
-                    : 'text-[#991B1B]'
+                    : 'text-[#1267DC]'
               }`}
             >
               {user.withdrawRestricted
@@ -319,15 +260,15 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
         </div>
 
         {/* Bonus Wallet & Daily Check-in Card */}
-        <div className="rounded-2xl bg-white border border-[#CFE0F5] p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+        <div className="rounded-2xl bg-[#F4F9FF] border border-[#D6E4F0] p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <p className="text-xs tracking-[0.1em] text-[#6E5656] uppercase">
+            <p className="text-xs font-medium tracking-[0.08em] text-[#64748B] uppercase">
               Bonus &amp; Daily Check-in
             </p>
-            <p className="font-display text-lg sm:text-xl text-[#991B1B] tabular-nums">
+            <p className="font-display text-lg sm:text-xl font-bold text-[#0D3B73] tabular-nums">
               UGX {user.bonusWallet.toLocaleString('en-US')}
             </p>
-            <p className="text-xs text-[#6E5656]">
+            <p className="text-xs font-normal text-[#64748B]">
               {user.hasVipPlan && user.hasSuccessfulDeposit
                 ? 'Unlocked for withdrawal'
                 : 'Unlocks after deposit & VIP'}
@@ -339,80 +280,76 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
               type="button"
               disabled={checkingIn}
               onClick={handleDailyCheckIn}
-              className="w-full sm:w-auto min-h-[54px] sm:min-h-[58px] px-6 sm:px-8 py-3 rounded-2xl glow-primary-gradient hover:brightness-110 text-white text-sm sm:text-base font-medium inline-flex items-center justify-center cursor-pointer disabled:opacity-60 shadow-xs transition-all duration-150"
+              className="w-full sm:w-auto min-h-[52px] sm:min-h-[56px] px-6 sm:px-8 py-3 rounded-2xl glow-green-gradient hover:brightness-105 text-white text-sm sm:text-base font-semibold inline-flex items-center justify-center cursor-pointer disabled:opacity-60 shadow-xs transition-all duration-150"
             >
               <span>{checkingIn ? 'Claiming...' : 'Daily Check-in (+200 UGX)'}</span>
             </button>
           ) : (
-            <div className="w-full sm:w-auto min-h-[54px] sm:min-h-[58px] px-5 sm:px-7 py-3 rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] inline-flex items-center justify-center gap-2 text-xs sm:text-sm text-[#15803D]">
+            <div className="w-full sm:w-auto min-h-[52px] sm:min-h-[56px] px-5 sm:px-7 py-3 rounded-2xl bg-white border border-[#BBF7D0] inline-flex items-center justify-center gap-2 text-xs sm:text-sm font-medium text-[#15803D]">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Checked in today · Resets in {checkInStatus.hoursLeft}h</span>
             </div>
           )}
         </div>
 
-        {checkInError && <p className="text-xs text-[#DC2626]">{checkInError}</p>}
+        {checkInError && <p className="text-xs font-medium text-[#DC2626]">{checkInError}</p>}
       </section>
 
       {/* Row 3: Ledger Caption & Quick History Link */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <p className="text-sm text-[#6E5656]">
+        <p className="text-sm font-normal text-[#475569]">
           Live balance from your secure GLOW UGANDA wallet ledger.
         </p>
         <button
           type="button"
           onClick={onOpenHistory}
-          className="text-sm text-[#991B1B] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+          className="text-sm font-semibold text-[#1267DC] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Receipt className="w-4 h-4" />
           <span>Transaction history</span>
         </button>
       </div>
 
-      {/* Pending Mobile Money Prompt & My Requests (if active) */}
+      {/* Pending Deposit Request & Recent Requests */}
       {(activePendingDeposit || recentRequests.length > 0) && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {activePendingDeposit && (
-            <section className="lg:col-span-5 rounded-2xl bg-[#F3F8FF] border border-[#991B1B]/30 p-5 sm:p-6 text-center space-y-3.5 shadow-xs">
-              <div className="w-11 h-11 rounded-2xl bg-[#DCEBFF] flex items-center justify-center mx-auto">
-                {pendingRemainingSeconds <= 0 ? (
-                  <Clock className="w-5 h-5 text-[#DC2626]" />
-                ) : (
-                  <Smartphone className="w-5 h-5 text-[#991B1B]" />
-                )}
+            <section className="lg:col-span-5 rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 text-center space-y-3.5 shadow-xs">
+              <div className="w-11 h-11 rounded-2xl bg-[#E0EEFF] flex items-center justify-center mx-auto">
+                <Clock
+                  className={`w-5 h-5 ${
+                    pendingRemainingSeconds <= 0 ? 'text-[#DC2626]' : 'text-[#1267DC]'
+                  }`}
+                />
               </div>
               <div className="space-y-1">
-                <h2 className="font-display text-lg text-[#1A1111]">
-                  {pendingRemainingSeconds <= 0 ? 'Deposit expired' : 'Approve on your phone'}
+                <h2 className="font-display text-lg font-bold text-[#0D3B73]">
+                  {pendingRemainingSeconds <= 0 ? 'Deposit expired' : 'Deposit pending'}
                 </h2>
-                <p className="text-xs sm:text-sm text-[#5A4747] leading-relaxed">
+                <p className="text-xs sm:text-sm font-normal text-[#64748B] leading-relaxed">
                   {pendingRemainingSeconds <= 0 ? (
                     <>
                       Your {formatUGX(activePendingDeposit.amount)} deposit request expired after 5
-                      minutes without PIN approval.
+                      minutes.
                     </>
                   ) : (
                     <>
-                      A{' '}
-                      <span className="text-[#1A1111]">
-                        {activePendingDeposit.method.includes('Airtel') ? 'Airtel Money' : 'MTN'}
+                      Your{' '}
+                      <span className="font-semibold text-[#0D3B73]">
+                        {activePendingDeposit.method}
                       </span>{' '}
-                      prompt for{' '}
-                      <span className="text-[#991B1B] tabular-nums">
+                      request for{' '}
+                      <span className="font-semibold text-[#1267DC] tabular-nums">
                         {formatUGX(activePendingDeposit.amount)}
                       </span>{' '}
-                      was sent
-                      {activePendingDeposit.phoneNumber
-                        ? ` to ${activePendingDeposit.phoneNumber}`
-                        : ''}
-                      . Enter your PIN on your phone within 5 minutes.
+                      is awaiting verification.
                     </>
                   )}
                 </p>
               </div>
               {pendingRemainingSeconds > 0 ? (
                 <>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#CFE0F5] text-xs text-[#991B1B] tabular-nums">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F0F7FF] border border-[#D6E4F0] text-xs font-medium text-[#1267DC] tabular-nums">
                     <Clock className="w-3.5 h-3.5 shrink-0" />
                     <span>Expires in {formatCountdown(pendingRemainingSeconds)}</span>
                   </div>
@@ -420,16 +357,16 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                     type="button"
                     disabled={checkingTxId === activePendingDeposit.id}
                     onClick={() => handleCheckDeposit(activePendingDeposit.id)}
-                    className="w-full min-h-[44px] px-5 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm cursor-pointer disabled:opacity-60"
+                    className="w-full min-h-[44px] px-5 rounded-xl glow-primary-gradient hover:brightness-105 text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
                   >
-                    {checkingTxId === activePendingDeposit.id ? 'Checking payment...' : 'Check now'}
+                    {checkingTxId === activePendingDeposit.id ? 'Checking...' : 'Check status'}
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
                   onClick={onOpenDeposit}
-                  className="w-full min-h-[44px] px-5 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm cursor-pointer"
+                  className="w-full min-h-[44px] px-5 rounded-xl glow-green-gradient hover:brightness-105 text-white text-sm font-semibold cursor-pointer"
                 >
                   Start new deposit
                 </button>
@@ -441,20 +378,22 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
             <section
               className={`${
                 activePendingDeposit ? 'lg:col-span-7' : 'lg:col-span-12'
-              } rounded-2xl bg-white border border-[#CFE0F5] p-5 sm:p-6 shadow-xs`}
+              } rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 shadow-xs`}
             >
               <div className="flex items-center justify-between gap-4 mb-3">
-                <h2 className="font-display text-base sm:text-lg text-[#1A1111]">My requests</h2>
+                <h2 className="font-display text-base sm:text-lg font-bold text-[#0D3B73]">
+                  My requests
+                </h2>
                 <button
                   type="button"
                   onClick={onOpenHistory}
-                  className="text-xs text-[#991B1B] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#1267DC] hover:underline cursor-pointer"
                 >
                   View all
                 </button>
               </div>
 
-              <div className="divide-y divide-[#DCE8F7]">
+              <div className="divide-y divide-[#E2ECF5]">
                 {recentRequests.map((req) => {
                   const isPending = req.status === 'Pending' || req.status === 'Processing';
                   const isFailed = req.status === 'Failed' || req.status === 'Expired';
@@ -469,10 +408,10 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                       className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-4"
                     >
                       <div className="space-y-1">
-                        <p className="text-sm text-[#1A1111]">
+                        <p className="text-sm font-semibold text-[#0F172A]">
                           {req.type === 'Daily Check-in' ? 'Checkin' : req.type}
                         </p>
-                        <p className="text-xs text-[#6E5656] tabular-nums">
+                        <p className="text-xs font-normal text-[#64748B] tabular-nums">
                           {formattedDate} · {req.method}
                         </p>
                         {req.status === 'Pending' && req.type === 'Deposit' && (
@@ -480,9 +419,9 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                             type="button"
                             disabled={checkingTxId === req.id}
                             onClick={() => handleCheckDeposit(req.id)}
-                            className="mt-1 min-h-[34px] px-3.5 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                            className="mt-1 min-h-[34px] px-3.5 rounded-lg border border-[#D6E4F0] bg-[#F0F7FF] hover:bg-[#E0EEFF] text-xs font-semibold text-[#1267DC] cursor-pointer disabled:opacity-60"
                           >
-                            {checkingTxId === req.id ? 'Checking...' : 'Check payment'}
+                            {checkingTxId === req.id ? 'Checking...' : 'Check status'}
                           </button>
                         )}
                         {req.status === 'Processing' && req.type === 'Withdrawal' && (
@@ -490,7 +429,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                             type="button"
                             disabled={checkingTxId === req.id}
                             onClick={() => handleCheckWithdraw(req.id)}
-                            className="mt-1 min-h-[34px] px-3.5 rounded-lg border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] cursor-pointer disabled:opacity-60"
+                            className="mt-1 min-h-[34px] px-3.5 rounded-lg border border-[#D6E4F0] bg-[#F0F7FF] hover:bg-[#E0EEFF] text-xs font-semibold text-[#1267DC] cursor-pointer disabled:opacity-60"
                           >
                             {checkingTxId === req.id ? 'Checking...' : 'Check payout'}
                           </button>
@@ -498,16 +437,16 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                       </div>
 
                       <div className="text-right shrink-0">
-                        <p className="text-sm text-[#1A1111] tabular-nums">
+                        <p className="text-sm font-semibold text-[#0F172A] tabular-nums">
                           {formatUGX(Math.abs(req.amount))}
                         </p>
                         {req.type === 'Withdrawal' && typeof req.netAmount === 'number' && (
-                          <p className="text-[11px] text-[#15803D] tabular-nums">
+                          <p className="text-[11px] font-medium text-[#15803D] tabular-nums">
                             Net: {formatUGX(req.netAmount)}
                           </p>
                         )}
                         <p
-                          className={`text-xs mt-0.5 ${
+                          className={`text-xs font-medium mt-0.5 ${
                             isFailed
                               ? 'text-[#DC2626]'
                               : isPending
@@ -531,12 +470,14 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
       <section aria-label="Discover GLOW UGANDA" className="space-y-3.5">
         <div className="flex items-end justify-between gap-4 px-1">
           <div>
-            <p className="text-xs tracking-[0.16em] text-[#991B1B] uppercase">DISCOVER</p>
-            <h2 className="font-display text-2xl sm:text-3xl text-[#1A1111] tracking-tight mt-0.5">
+            <p className="text-xs font-semibold tracking-[0.14em] text-[#1267DC] uppercase">
+              DISCOVER
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#0D3B73] tracking-tight mt-0.5">
               Explore Glow
             </h2>
           </div>
-          <span className="w-10 h-10 rounded-xl overflow-hidden border border-[#CFE0F5] bg-[#DCEBFF] shrink-0">
+          <span className="w-10 h-10 rounded-xl overflow-hidden border border-[#D6E4F0] bg-[#E0EEFF] shrink-0">
             <img
               src="/src/assets/images/glow_royal_elixir_1797240539327.jpg"
               alt="GLOW UGANDA Beauty Line"
@@ -550,10 +491,10 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
           <button
             type="button"
             onClick={onGoToProducts}
-            className="w-full rounded-2xl bg-white border border-[#CFE0F5] hover:border-[#991B1B]/40 p-4 sm:p-5 flex items-center justify-between gap-4 text-left shadow-xs transition-colors cursor-pointer"
+            className="w-full rounded-2xl bg-white border border-[#D6E4F0] hover:border-[#2589F5] p-4 sm:p-5 flex items-center justify-between gap-4 text-left shadow-xs transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-4 min-w-0">
-              <span className="w-14 h-14 rounded-2xl overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
+              <span className="w-14 h-14 rounded-2xl overflow-hidden bg-[#E0EEFF] border border-[#D6E4F0] flex items-center justify-center shrink-0">
                 <img
                   src="/src/assets/images/glow_facial_kit_1797240584047.jpg"
                   alt="GLOW UGANDA Skincare Products"
@@ -562,36 +503,36 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                 />
               </span>
               <div className="min-w-0">
-                <p className="font-display text-base sm:text-lg text-[#1A1111]">
+                <p className="font-display text-base sm:text-lg font-bold text-[#0D3B73]">
                   GLOW UGANDA products
                 </p>
-                <p className="text-xs sm:text-sm text-[#6E5656] mt-0.5">
+                <p className="text-xs sm:text-sm font-normal text-[#64748B] mt-0.5">
                   Open Product page for skincare plans (10k - 2M UGX) &amp; midnight daily returns.
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-[#991B1B] shrink-0" />
+            <ChevronRight className="w-5 h-5 text-[#1267DC] shrink-0" />
           </button>
 
           <button
             type="button"
             onClick={onGoToTeam}
-            className="w-full rounded-2xl bg-white border border-[#CFE0F5] hover:border-[#991B1B]/40 p-4 sm:p-5 flex items-center justify-between gap-4 text-left shadow-xs transition-colors cursor-pointer"
+            className="w-full rounded-2xl bg-white border border-[#D6E4F0] hover:border-[#2589F5] p-4 sm:p-5 flex items-center justify-between gap-4 text-left shadow-xs transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-4 min-w-0">
-              <span className="w-12 h-12 rounded-2xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
-                <Users className="w-6 h-6 text-[#991B1B]" />
+              <span className="w-12 h-12 rounded-2xl bg-[#E0EEFF] flex items-center justify-center shrink-0">
+                <Users className="w-6 h-6 text-[#1267DC]" />
               </span>
               <div className="min-w-0">
-                <p className="font-display text-base sm:text-lg text-[#1A1111]">
+                <p className="font-display text-base sm:text-lg font-bold text-[#0D3B73]">
                   Grow with your community
                 </p>
-                <p className="text-xs sm:text-sm text-[#6E5656] mt-0.5">
+                <p className="text-xs sm:text-sm font-normal text-[#64748B] mt-0.5">
                   Your team and 20%, 2%, 1% referral rewards appear here.
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-[#991B1B] shrink-0" />
+            <ChevronRight className="w-5 h-5 text-[#1267DC] shrink-0" />
           </button>
         </div>
       </section>
@@ -599,35 +540,35 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
       {/* Funding Rules Summary Strip */}
       <section
         aria-label="Platform funding rules"
-        className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#CFE0F5]"
+        className="rounded-2xl bg-white border border-[#D6E4F0] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#E2ECF5] shadow-xs"
       >
         <div className="p-4">
-          <p className="text-xs text-[#6E5656]">Welcome Bonus</p>
-          <p className="mt-1 font-display text-base sm:text-lg text-[#991B1B] tabular-nums">
+          <p className="text-xs font-normal text-[#64748B]">Welcome Bonus</p>
+          <p className="mt-1 font-display text-base sm:text-lg font-bold text-[#1267DC] tabular-nums">
             {GLOW_FUNDING_RULES.welcomeBonus.toLocaleString('en-US')} UGX
           </p>
         </div>
         <div className="p-4">
-          <p className="text-xs text-[#6E5656]">Daily Check-in</p>
-          <p className="mt-1 font-display text-base sm:text-lg text-[#15803D] tabular-nums">
+          <p className="text-xs font-normal text-[#64748B]">Daily Check-in</p>
+          <p className="mt-1 font-display text-base sm:text-lg font-bold text-[#15803D] tabular-nums">
             200 UGX
           </p>
         </div>
         <div className="p-4">
-          <p className="text-xs text-[#6E5656]">Minimum Deposit</p>
-          <p className="mt-1 font-display text-base sm:text-lg text-[#1A1111] tabular-nums">
+          <p className="text-xs font-normal text-[#64748B]">Minimum Deposit</p>
+          <p className="mt-1 font-display text-base sm:text-lg font-bold text-[#0D3B73] tabular-nums">
             15,000 UGX
           </p>
         </div>
         <div className="p-4">
-          <p className="text-xs text-[#6E5656]">Minimum Withdraw</p>
-          <p className="mt-1 font-display text-base sm:text-lg text-[#1A1111] tabular-nums">
+          <p className="text-xs font-normal text-[#64748B]">Minimum Withdraw</p>
+          <p className="mt-1 font-display text-base sm:text-lg font-bold text-[#0D3B73] tabular-nums">
             3,000 UGX
           </p>
         </div>
         <div className="p-4">
-          <p className="text-xs text-[#6E5656]">Withdraw Fee</p>
-          <p className="mt-1 font-display text-base sm:text-lg text-[#1A1111] tabular-nums">
+          <p className="text-xs font-normal text-[#64748B]">Withdraw Fee</p>
+          <p className="mt-1 font-display text-base sm:text-lg font-bold text-[#0D3B73] tabular-nums">
             {GLOW_FUNDING_RULES.withdrawalFeePercent}%
           </p>
         </div>

@@ -1,6 +1,5 @@
 import type {
   AdminChatThread,
-  AdminObpayScanResult,
   AdminOverviewResponse,
   ChatMessage,
   InvestorChatState,
@@ -129,15 +128,15 @@ export const glowApi = {
     apiRequest<
       UserDashboardState & {
         pendingRequestId?: string;
-        gatewayConfirmed?: boolean;
-        gatewayMessage?: string;
+        confirmed?: boolean;
+        statusMessage?: string;
       }
     >('/api/wallet/deposit', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
   checkDeposit: (txId: string) =>
-    apiRequest<UserDashboardState & { gatewayConfirmed?: boolean; gatewayMessage?: string }>(
+    apiRequest<UserDashboardState & { confirmed?: boolean; statusMessage?: string }>(
       `/api/wallet/deposit/${encodeURIComponent(txId)}/check`,
       {
         method: 'POST',
@@ -147,15 +146,15 @@ export const glowApi = {
     apiRequest<
       UserDashboardState & {
         pendingRequestId?: string;
-        gatewayConfirmed?: boolean;
-        gatewayMessage?: string;
+        confirmed?: boolean;
+        statusMessage?: string;
       }
     >('/api/wallet/withdraw', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
   checkWithdraw: (txId: string) =>
-    apiRequest<UserDashboardState & { gatewayConfirmed?: boolean; gatewayMessage?: string }>(
+    apiRequest<UserDashboardState & { confirmed?: boolean; statusMessage?: string }>(
       `/api/wallet/withdraw/${encodeURIComponent(txId)}/check`,
       {
         method: 'POST',
@@ -233,11 +232,6 @@ export const glowApi = {
       return data;
     },
     getOverview: () => glowApi.admin.request<AdminOverviewResponse>('/api/admin/overview'),
-    scanObpay: (obpayId?: string) =>
-      glowApi.admin.request<AdminObpayScanResult>('/api/admin/obpay/scan', {
-        method: 'POST',
-        body: JSON.stringify(obpayId?.trim() ? { obpayId: obpayId.trim() } : {}),
-      }),
     claimReferralMilestone: (milestoneId: string) =>
       glowApi.admin.request<AdminOverviewResponse>(
         `/api/admin/referrals/milestones/${encodeURIComponent(milestoneId)}/claim`,

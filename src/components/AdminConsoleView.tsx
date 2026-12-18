@@ -10,7 +10,6 @@ import {
   Lock,
   MessageCircle,
   RefreshCw,
-  ScanSearch,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -20,7 +19,6 @@ import {
   Unlock,
   UserX,
   Users,
-  Wallet,
 } from 'lucide-react';
 import {
   GLOW_FUNDING_RULES,
@@ -31,7 +29,6 @@ import {
 import { getAdminToken, glowApi } from '../lib/api';
 import type {
   AdminInvestorSummary,
-  AdminObpayScanResult,
   AdminOverviewResponse,
 } from '../types/glow';
 import { AdminLiveChatPanel } from './AdminLiveChatPanel';
@@ -76,25 +73,6 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
   const [showResetModal, setShowResetModal] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
 
-  const [obpayScanIdInput, setObpayScanIdInput] = useState('');
-  const [obpayScanResult, setObpayScanResult] = useState<AdminObpayScanResult | null>(null);
-  const [obpayScanning, setObpayScanning] = useState(false);
-  const [obpayScanError, setObpayScanError] = useState<string | null>(null);
-  const [copiedObpayField, setCopiedObpayField] = useState<'merchant' | 'account' | null>(null);
-
-  const runObpayScan = async (targetId?: string) => {
-    setObpayScanning(true);
-    setObpayScanError(null);
-    try {
-      const scan = await glowApi.admin.scanObpay(targetId);
-      setObpayScanResult(scan);
-    } catch (err) {
-      setObpayScanError(err instanceof Error ? err.message : 'Unable to scan OBPay account.');
-    } finally {
-      setObpayScanning(false);
-    }
-  };
-
   const fetchOverview = async () => {
     setLoadingOverview(true);
     setActionError(null);
@@ -102,7 +80,6 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
       const data = await glowApi.admin.getOverview();
       setOverview(data);
       setAuthenticated(true);
-      void runObpayScan();
     } catch (err) {
       setAuthenticated(false);
       setOverview(null);
@@ -160,19 +137,6 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
     glowApi.admin.logout();
     setAuthenticated(false);
     setOverview(null);
-    setObpayScanResult(null);
-  };
-
-  const handleCopyObpayId = async (value: string, field: 'merchant' | 'account') => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedObpayField(field);
-      setTimeout(() => {
-        setCopiedObpayField((prev) => (prev === field ? null : prev));
-      }, 2200);
-    } catch {
-      // Ignore clipboard failure
-    }
   };
 
   const showNotice = (msg: string) => {
@@ -363,11 +327,11 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
   });
 
   return (
-    <div className="min-h-screen glow-site-bg text-[#1A1111] pb-16">
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#CFE0F5]">
+    <div className="min-h-screen glow-site-bg text-[#0F172A] pb-16">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#D6E4F0]">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-lg overflow-hidden bg-[#DCEBFF] border border-[#CFE0F5] shrink-0">
+            <span className="w-8 h-8 rounded-lg overflow-hidden bg-[#E0EEFF] border border-[#D6E4F0] shrink-0">
               <img
                 src="/src/assets/images/glow_vitamin_c_serum_1797237758880.jpg"
                 alt="GLOW UGANDA"
@@ -375,11 +339,11 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 className="w-full h-full object-cover"
               />
             </span>
-            <span className="font-display text-sm sm:text-base tracking-[0.12em] text-[#991B1B] whitespace-nowrap">
+            <span className="font-display font-bold text-sm sm:text-base tracking-[0.12em] text-[#0D3B73] whitespace-nowrap">
               GLOW UGANDA
             </span>
-            <span className="text-[#D8B4B4]">·</span>
-            <span className="text-xs sm:text-sm text-[#5A4747] truncate">
+            <span className="text-[#CBD5E1]">·</span>
+            <span className="text-xs sm:text-sm font-medium text-[#475569] truncate">
               Admin Console
             </span>
           </div>
@@ -388,16 +352,16 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
             <button
               type="button"
               onClick={onBackToApp}
-              className="min-h-[38px] px-3.5 rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#1A1111] inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-3.5 rounded-xl border border-[#D6E4F0] bg-[#F0F7FF] hover:bg-[#E0EEFF] text-xs font-medium text-[#0D3B73] inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-[#991B1B]" />
+              <ArrowLeft className="w-3.5 h-3.5 text-[#1267DC]" />
               <span>Investor App</span>
             </button>
             {authenticated && (
               <button
                 type="button"
                 onClick={handleAdminLogout}
-                className="min-h-[38px] px-3.5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-xs text-[#B91C1C] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-3.5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-xs font-medium text-[#B91C1C] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>Lock</span>
@@ -409,18 +373,18 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
 
       <main className="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-8">
         {statusLoading ? (
-          <div className="py-20 text-center text-sm text-[#6E5656]">
+          <div className="py-20 text-center text-sm text-[#64748B]">
             Checking Admin Console status...
           </div>
         ) : !authenticated ? (
-          <div className="max-w-md mx-auto mt-8 rounded-3xl bg-white border border-[#CFE0F5] p-6 sm:p-8 shadow-sm">
-            <div className="w-11 h-11 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center mb-4">
-              <ShieldCheck className="w-5 h-5 text-[#991B1B]" />
+          <div className="max-w-md mx-auto mt-8 rounded-[28px] bg-white border border-[#D6E4F0] p-6 sm:p-8 shadow-sm">
+            <div className="w-11 h-11 rounded-2xl bg-[#E0EEFF] border border-[#D6E4F0] flex items-center justify-center mb-4">
+              <ShieldCheck className="w-5 h-5 text-[#1267DC]" />
             </div>
-            <h1 className="font-display text-2xl text-[#1A1111]">
+            <h1 className="font-display font-bold text-2xl text-[#0D3B73]">
               {needsSetup ? 'Set Admin Passcode' : 'Admin Console Sign In'}
             </h1>
-            <p className="mt-1.5 text-xs sm:text-sm text-[#6E5656] leading-relaxed">
+            <p className="mt-1.5 text-xs sm:text-sm text-[#64748B] leading-relaxed">
               {needsSetup
                 ? 'First-run setup: choose an admin passcode (at least 6 characters) to lock and manage GLOW UGANDA investor accounts.'
                 : usesEnvSecret
@@ -436,7 +400,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
 
             <form onSubmit={handleAuthSubmit} className="mt-5 space-y-4">
               <div>
-                <label htmlFor="admin-passcode" className="block text-xs text-[#3F2E2E] mb-1.5">
+                <label htmlFor="admin-passcode" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                   Admin Passcode
                 </label>
                 <input
@@ -447,14 +411,14 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
                   placeholder={needsSetup ? 'Create 6+ character passcode' : 'Enter admin passcode'}
-                  className="w-full h-12 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-12 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none focus:border-[#2589F5]"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={authSubmitting}
-                className="w-full min-h-[48px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[48px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-sm cursor-pointer disabled:opacity-60 shadow-[0_6px_16px_rgba(22,163,74,0.28)]"
               >
                 {authSubmitting
                   ? 'Verifying...'
@@ -468,23 +432,23 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
           <div className="space-y-8">
             <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
               <div>
-                <p className="text-xs tracking-[0.18em] text-[#991B1B] uppercase">
+                <p className="text-xs font-semibold tracking-[0.16em] text-[#1267DC] uppercase">
                   GLOW UGANDA Operations
                 </p>
-                <h1 className="font-display text-2xl sm:text-3xl text-[#1A1111] tracking-tight mt-1">
+                <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#0D3B73] tracking-tight mt-1">
                   Admin Account &amp; Investor Management
                 </h1>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#E8F2FF] border border-[#CFE0F5]">
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#E8F2FF] border border-[#D6E4F0]">
                   <button
                     type="button"
                     onClick={() => setActiveSection('accounts')}
-                    className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-sm cursor-pointer transition-colors ${
+                    className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
                       activeSection === 'accounts'
-                        ? 'bg-white text-[#991B1B] shadow-xs'
-                        : 'text-[#6E5656] hover:text-[#1A1111]'
+                        ? 'glow-primary-gradient text-white shadow-xs'
+                        : 'text-[#475569] hover:text-[#0D3B73]'
                     }`}
                   >
                     Investor Accounts
@@ -492,28 +456,34 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   <button
                     type="button"
                     onClick={() => setActiveSection('referrals')}
-                    className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       activeSection === 'referrals'
-                        ? 'bg-white text-[#991B1B] shadow-xs'
-                        : 'text-[#6E5656] hover:text-[#1A1111]'
+                        ? 'glow-primary-gradient text-white shadow-xs'
+                        : 'text-[#475569] hover:text-[#0D3B73]'
                     }`}
                   >
-                    <Users className="w-4 h-4 text-[#991B1B]" />
+                    <Users className="w-4 h-4" />
                     <span>Referral &amp; Invites</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveSection('chat')}
-                    className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer transition-colors ${
+                    className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors ${
                       activeSection === 'chat'
-                        ? 'bg-white text-[#991B1B] shadow-xs'
-                        : 'text-[#6E5656] hover:text-[#1A1111]'
+                        ? 'glow-primary-gradient text-white shadow-xs'
+                        : 'text-[#475569] hover:text-[#0D3B73]'
                     }`}
                   >
-                    <MessageCircle className="w-4 h-4 text-[#991B1B]" />
+                    <MessageCircle className="w-4 h-4" />
                     <span>Live Chat</span>
                     {chatUnreadCount > 0 && (
-                      <span className="min-w-[20px] h-[20px] px-1.5 rounded-full glow-primary-gradient text-white text-[11px] inline-flex items-center justify-center tabular-nums">
+                      <span
+                        className={`min-w-[20px] h-[20px] px-1.5 rounded-full text-[11px] font-semibold inline-flex items-center justify-center tabular-nums ${
+                          activeSection === 'chat'
+                            ? 'bg-white text-[#1267DC]'
+                            : 'glow-primary-gradient text-white'
+                        }`}
+                      >
                         {chatUnreadCount}
                       </span>
                     )}
@@ -524,7 +494,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   type="button"
                   onClick={fetchOverview}
                   disabled={loadingOverview}
-                  className="min-h-[42px] px-4 rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-xs text-[#991B1B] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="min-h-[42px] px-4 rounded-xl border border-[#D6E4F0] bg-[#F0F7FF] hover:bg-[#E0EEFF] text-xs font-semibold text-[#1267DC] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
                   <span>{loadingOverview ? 'Refreshing...' : 'Refresh Ledger'}</span>
@@ -533,16 +503,16 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 <button
                   type="button"
                   onClick={handleRefreshWebsite}
-                  className="min-h-[42px] px-4 rounded-xl border border-[#CFE0F5] bg-white hover:bg-[#F3F8FF] text-xs text-[#1A1111] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl border border-[#D6E4F0] bg-white hover:bg-[#F0F7FF] text-xs font-semibold text-[#0D3B73] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <RefreshCw className="w-3.5 h-3.5 text-[#991B1B]" />
+                  <RefreshCw className="w-3.5 h-3.5 text-[#1267DC]" />
                   <span>Refresh Website</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowResetModal(true)}
-                  className="min-h-[42px] px-4 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-xs text-[#B91C1C] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-xs font-semibold text-[#B91C1C] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Delete Website Data</span>
@@ -581,38 +551,38 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               return (
                 <div className="space-y-6">
                   {/* Admin Invite Code & Shareable Link */}
-                  <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs">
+                  <section className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 space-y-4 shadow-xs">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                       <div className="flex items-center gap-3.5">
-                        <span className="w-12 h-12 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
-                          <Users className="w-5 h-5 text-[#991B1B]" />
+                        <span className="w-12 h-12 rounded-2xl bg-[#E0EEFF] border border-[#D6E4F0] flex items-center justify-center shrink-0">
+                          <Users className="w-5 h-5 text-[#1267DC]" />
                         </span>
                         <div>
-                          <h2 className="font-display text-lg sm:text-xl text-[#1A1111]">
+                          <h2 className="font-display font-bold text-lg sm:text-xl text-[#0D3B73]">
                             Admin Invitation Link &amp; Code
                           </h2>
-                          <p className="text-xs text-[#6E5656] mt-0.5">
+                          <p className="text-xs text-[#64748B] mt-0.5">
                             Invite investors directly under Admin · Permanent 6-character code
                           </p>
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] text-xs text-[#6E5656]">
+                      <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F0F7FF] border border-[#D6E4F0] text-xs text-[#64748B]">
                         <span>Code:</span>
-                        <span className="font-display text-sm text-[#991B1B] tracking-widest tabular-nums">
+                        <span className="font-display font-bold text-sm text-[#1267DC] tracking-widest tabular-nums">
                           {adminRef.referralCode}
                         </span>
                       </span>
                     </div>
 
-                    <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <p className="text-xs sm:text-sm text-[#1A1111] tabular-nums break-all min-w-0">
+                    <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <p className="text-xs sm:text-sm font-medium text-[#0F172A] tabular-nums break-all min-w-0">
                         {adminInviteLink}
                       </p>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => handleCopyAdminReferral(adminRef.referralCode, 'code')}
-                          className="min-h-[40px] px-3.5 rounded-xl border border-[#CFE0F5] bg-white hover:bg-[#DCEBFF] text-xs text-[#991B1B] inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[40px] px-3.5 rounded-xl border border-[#D6E4F0] bg-white hover:bg-[#E0EEFF] text-xs font-semibold text-[#1267DC] inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           {copiedAdminRef === 'code' ? (
                             <>
@@ -629,7 +599,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                         <button
                           type="button"
                           onClick={() => handleCopyAdminReferral(adminInviteLink, 'link')}
-                          className="min-h-[40px] px-4 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[40px] px-4 rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           {copiedAdminRef === 'link' ? (
                             <>
@@ -648,42 +618,42 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   </section>
 
                   {/* Admin Referral Summary Metrics */}
-                  <section className="rounded-2xl glow-rose-surface border border-[#CFE0F5] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#CFE0F5] shadow-xs">
+                  <section className="rounded-2xl glow-rose-surface border border-[#D6E4F0] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#D6E4F0] shadow-xs">
                     <div className="p-5">
-                      <p className="text-xs text-[#6E5656] uppercase tracking-wider">Team Size</p>
-                      <p className="mt-1.5 font-display text-2xl text-[#1A1111] tabular-nums">
+                      <p className="text-xs font-medium text-[#64748B] uppercase tracking-wider">Team Size</p>
+                      <p className="mt-1.5 font-display font-bold text-2xl text-[#0D3B73] tabular-nums">
                         {adminRef.teamSize} Users
                       </p>
                     </div>
                     <div className="p-5">
-                      <p className="text-xs text-[#6E5656] uppercase tracking-wider">Team Investment</p>
-                      <p className="mt-1.5 font-display text-2xl text-[#991B1B] tabular-nums">
+                      <p className="text-xs font-medium text-[#64748B] uppercase tracking-wider">Team Investment</p>
+                      <p className="mt-1.5 font-display font-bold text-2xl text-[#1267DC] tabular-nums">
                         {formatUGX(adminRef.teamInvestment)}
                       </p>
                     </div>
                     <div className="p-5">
-                      <p className="text-xs text-[#6E5656] uppercase tracking-wider">
+                      <p className="text-xs font-medium text-[#64748B] uppercase tracking-wider">
                         Referral &amp; Bonus Earnings
                       </p>
-                      <p className="mt-1.5 font-display text-2xl text-[#15803D] tabular-nums">
+                      <p className="mt-1.5 font-display font-bold text-2xl text-[#15803D] tabular-nums">
                         {formatUGX(adminRef.referralEarnings)}
                       </p>
                     </div>
                   </section>
 
                   {/* Admin Team Rewards / Milestones */}
-                  <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-5 shadow-xs">
+                  <section className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 space-y-5 shadow-xs">
                     <div className="flex items-start justify-between gap-4">
                       <div>
-                        <h2 className="font-display text-xl text-[#1A1111]">
+                        <h2 className="font-display font-bold text-xl text-[#0D3B73]">
                           Admin Team Rewards
                         </h2>
-                        <p className="text-[11px] tracking-[0.18em] text-[#991B1B] uppercase mt-1">
+                        <p className="text-[11px] font-semibold tracking-[0.16em] text-[#1267DC] uppercase mt-1">
                           EARN MILESTONE PRIZES
                         </p>
                       </div>
-                      <span className="w-11 h-11 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
-                        <Trophy className="w-5 h-5 text-[#991B1B]" />
+                      <span className="w-11 h-11 rounded-2xl bg-[#E0EEFF] border border-[#D6E4F0] flex items-center justify-center shrink-0">
+                        <Trophy className="w-5 h-5 text-[#1267DC]" />
                       </span>
                     </div>
 
@@ -700,29 +670,29 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                         return (
                           <div
                             key={milestone.id}
-                            className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] p-4 space-y-3.5"
+                            className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-4 space-y-3.5"
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div>
-                                <h3 className="font-display text-base text-[#1A1111]">
+                                <h3 className="font-display font-bold text-base text-[#0D3B73]">
                                   {milestone.title}
                                 </h3>
-                                <p className="text-xs text-[#6E5656] tabular-nums mt-0.5">
+                                <p className="text-xs text-[#64748B] tabular-nums mt-0.5">
                                   Target: UGX {milestone.targetAmount.toLocaleString('en-US')}
                                 </p>
                               </div>
                               <div className="text-right shrink-0">
-                                <p className="text-[10px] tracking-[0.14em] text-[#6E5656] uppercase">
+                                <p className="text-[10px] font-medium tracking-[0.14em] text-[#64748B] uppercase">
                                   REWARD
                                 </p>
-                                <p className="font-display text-base text-[#991B1B] tabular-nums mt-0.5">
+                                <p className="font-display font-bold text-base text-[#15803D] tabular-nums mt-0.5">
                                   UGX {milestone.rewardAmount.toLocaleString('en-US')}
                                 </p>
                               </div>
                             </div>
 
                             <div className="space-y-1.5">
-                              <div className="flex items-center justify-between text-xs text-[#6E5656] tabular-nums">
+                              <div className="flex items-center justify-between text-xs text-[#64748B] tabular-nums">
                                 <span>{progressPercent}% Complete</span>
                                 <span>
                                   {Math.round(
@@ -731,7 +701,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                                   / {milestone.targetAmount.toLocaleString('en-US')}
                                 </span>
                               </div>
-                              <div className="w-full h-2 rounded-full bg-[#CFE0F5] overflow-hidden">
+                              <div className="w-full h-2 rounded-full bg-[#D6E4F0] overflow-hidden">
                                 <div
                                   className="h-full rounded-full glow-primary-gradient transition-all duration-300"
                                   style={{ width: `${progressPercent}%` }}
@@ -740,7 +710,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                             </div>
 
                             {isClaimed ? (
-                              <div className="w-full min-h-[38px] rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] text-xs inline-flex items-center justify-center gap-1.5">
+                              <div className="w-full min-h-[38px] rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] font-semibold text-xs inline-flex items-center justify-center gap-1.5">
                                 <CheckCircle2 className="w-4 h-4" />
                                 <span>Reward Claimed</span>
                               </div>
@@ -755,7 +725,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                                     milestone.rewardAmount
                                   )
                                 }
-                                className="w-full min-h-[38px] rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                                className="w-full min-h-[38px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                               >
                                 <Trophy className="w-3.5 h-3.5" />
                                 <span>{isClaiming ? 'Claiming...' : 'Claim Reward'}</span>
@@ -764,7 +734,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                               <button
                                 type="button"
                                 disabled
-                                className="w-full min-h-[38px] rounded-xl bg-[#DCE8F7] border border-[#BFD4EE] text-[#6E5656] text-xs tracking-[0.14em] uppercase inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                                className="w-full min-h-[38px] rounded-xl bg-[#E2ECF7] border border-[#CBD5E1] text-[#64748B] font-semibold text-xs tracking-[0.14em] uppercase inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
                               >
                                 <Lock className="w-3.5 h-3.5" />
                                 <span>LOCKED</span>
@@ -778,14 +748,14 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
 
                   {/* 3-Level Breakdown & Invited Team Roster */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs">
+                    <section className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 space-y-4 shadow-xs">
                       <div className="flex items-center justify-between">
-                        <h2 className="font-display text-lg text-[#1A1111]">Commission Levels</h2>
-                        <span className="text-xs text-[#991B1B]">
+                        <h2 className="font-display font-bold text-lg text-[#0D3B73]">Commission Levels</h2>
+                        <span className="text-xs font-semibold text-[#1267DC]">
                           {GLOW_FUNDING_RULES.referralRates.map((r) => `${r.percent}%`).join(' · ')}
                         </span>
                       </div>
-                      <div className="divide-y divide-[#DCE8F7]">
+                      <div className="divide-y divide-[#E2ECF7]">
                         {levels.map((lvl) => {
                           const members = adminRef.team.filter((m) => m.tier === lvl.tier);
                           const earned = members.reduce((s, m) => s + m.commissionEarned, 0);
@@ -795,19 +765,19 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                               className="py-3.5 flex items-center justify-between gap-3"
                             >
                               <div className="flex items-center gap-3 min-w-0">
-                                <span className="w-10 h-10 rounded-xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
-                                  <Award className="w-4 h-4 text-[#991B1B]" />
+                                <span className="w-10 h-10 rounded-xl bg-[#E0EEFF] flex items-center justify-center shrink-0">
+                                  <Award className="w-4 h-4 text-[#1267DC]" />
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="text-sm text-[#1A1111]">{lvl.label}</p>
-                                  <p className="text-xs text-[#6E5656] truncate">{lvl.desc}</p>
+                                  <p className="text-sm font-medium text-[#0F172A]">{lvl.label}</p>
+                                  <p className="text-xs text-[#64748B] truncate">{lvl.desc}</p>
                                 </div>
                               </div>
                               <div className="text-right shrink-0">
-                                <p className="font-display text-base text-[#991B1B] tabular-nums">
+                                <p className="font-display font-bold text-base text-[#1267DC] tabular-nums">
                                   {lvl.percent}%
                                 </p>
-                                <p className="text-xs text-[#6E5656] tabular-nums">
+                                <p className="text-xs text-[#64748B] tabular-nums">
                                   {members.length} · {formatUGX(earned)}
                                 </p>
                               </div>
@@ -817,34 +787,34 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                       </div>
                     </section>
 
-                    <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs">
-                      <h2 className="font-display text-lg text-[#1A1111]">
+                    <section className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 space-y-4 shadow-xs">
+                      <h2 className="font-display font-bold text-lg text-[#0D3B73]">
                         Admin Invited Team ({adminRef.team.length})
                       </h2>
                       {adminRef.team.length === 0 ? (
-                        <div className="py-8 text-center text-xs sm:text-sm text-[#6E5656]">
+                        <div className="py-8 text-center text-xs sm:text-sm text-[#64748B]">
                           No investors have registered using the Admin referral code yet.
                         </div>
                       ) : (
-                        <div className="divide-y divide-[#DCE8F7] max-h-72 overflow-y-auto pr-1">
+                        <div className="divide-y divide-[#E2ECF7] max-h-72 overflow-y-auto pr-1">
                           {adminRef.team.map((member) => (
                             <div
                               key={member.id}
                               className="py-3 flex items-center justify-between gap-3 text-xs sm:text-sm"
                             >
                               <div>
-                                <p className="text-[#1A1111]">{member.fullName}</p>
-                                <p className="text-xs text-[#6E5656] tabular-nums mt-0.5">
+                                <p className="font-medium text-[#0F172A]">{member.fullName}</p>
+                                <p className="text-xs text-[#64748B] tabular-nums mt-0.5">
                                   Level {member.tier} · {member.phoneMasked} ·{' '}
                                   {member.activePlansCount} active plan
                                   {member.activePlansCount === 1 ? '' : 's'}
                                 </p>
                               </div>
                               <div className="text-right">
-                                <p className="text-[#15803D] tabular-nums">
+                                <p className="font-semibold text-[#15803D] tabular-nums">
                                   +{formatUGX(member.commissionEarned)}
                                 </p>
-                                <p className="text-[11px] text-[#6E5656]">
+                                <p className="text-[11px] text-[#64748B]">
                                   {new Date(member.joinedAt).toLocaleDateString()}
                                 </p>
                               </div>
@@ -856,32 +826,32 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   </div>
 
                   {/* Admin Referral & Team Bonus Commission History */}
-                  <section className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-4 shadow-xs">
-                    <h2 className="font-display text-lg text-[#1A1111]">
+                  <section className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 space-y-4 shadow-xs">
+                    <h2 className="font-display font-bold text-lg text-[#0D3B73]">
                       Admin Commission &amp; Team Bonus Ledger
                     </h2>
                     {adminRef.transactions.length === 0 ? (
-                      <p className="text-xs sm:text-sm text-[#6E5656] py-4">
+                      <p className="text-xs sm:text-sm text-[#64748B] py-4">
                         Commission credits and claimed milestone prizes will appear here when your invited team activates VIP plans.
                       </p>
                     ) : (
-                      <div className="divide-y divide-[#DCE8F7]">
+                      <div className="divide-y divide-[#E2ECF7]">
                         {adminRef.transactions.map((tx) => (
                           <div
                             key={tx.id}
                             className="py-3 flex items-center justify-between gap-4 text-xs sm:text-sm"
                           >
                             <div className="min-w-0">
-                              <p className="text-[#1A1111] truncate">
+                              <p className="font-medium text-[#0F172A] truncate">
                                 {tx.type} · {tx.method}
                               </p>
-                              <p className="text-xs text-[#6E5656] truncate mt-0.5">{tx.note}</p>
+                              <p className="text-xs text-[#64748B] truncate mt-0.5">{tx.note}</p>
                             </div>
                             <div className="text-right shrink-0">
-                              <p className="text-[#15803D] tabular-nums">
+                              <p className="font-semibold text-[#15803D] tabular-nums">
                                 +{formatUGX(tx.amount)}
                               </p>
-                              <p className="text-[11px] text-[#6E5656] tabular-nums">
+                              <p className="text-[11px] text-[#64748B] tabular-nums">
                                 {tx.reference} · {new Date(tx.createdAt).toLocaleDateString()}
                               </p>
                             </div>
@@ -899,283 +869,48 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 {/* 4 Core Aggregate Ledger Metrics */}
                 <section
                   aria-label="Platform totals"
-                  className="rounded-2xl glow-rose-surface border border-[#CFE0F5] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#CFE0F5] shadow-xs"
+                  className="rounded-2xl glow-rose-surface border border-[#D6E4F0] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#D6E4F0] shadow-xs"
                 >
                   <div className="p-5">
-                    <p className="text-xs text-[#6E5656]">Total Members Register</p>
-                    <p className="mt-1.5 font-display text-2xl text-[#1A1111] tabular-nums">
+                    <p className="text-xs font-medium text-[#64748B]">Total Members Register</p>
+                    <p className="mt-1.5 font-display font-bold text-2xl text-[#0D3B73] tabular-nums">
                       {overview?.metrics.totalMembersRegistered ?? 0}
                     </p>
                   </div>
                   <div className="p-5">
-                    <p className="text-xs text-[#6E5656]">Total Members Invested</p>
-                    <p className="mt-1.5 font-display text-2xl text-[#991B1B] tabular-nums">
+                    <p className="text-xs font-medium text-[#64748B]">Total Members Invested</p>
+                    <p className="mt-1.5 font-display font-bold text-2xl text-[#1267DC] tabular-nums">
                       {overview?.metrics.totalMembersInvested ?? 0}
                     </p>
                   </div>
                   <div className="p-5">
-                    <p className="text-xs text-[#6E5656]">Total Deposit</p>
-                    <p className="mt-1.5 font-display text-2xl text-[#15803D] tabular-nums">
+                    <p className="text-xs font-medium text-[#64748B]">Total Deposit</p>
+                    <p className="mt-1.5 font-display font-bold text-2xl text-[#15803D] tabular-nums">
                       {formatUGX(overview?.metrics.totalDeposit ?? 0)}
                     </p>
                   </div>
                   <div className="p-5">
-                    <p className="text-xs text-[#6E5656]">Total Withdraw</p>
-                    <p className="mt-1.5 font-display text-2xl text-[#1A1111] tabular-nums">
+                    <p className="text-xs font-medium text-[#64748B]">Total Withdraw</p>
+                    <p className="mt-1.5 font-display font-bold text-2xl text-[#0F172A] tabular-nums">
                       {formatUGX(overview?.metrics.totalWithdraw ?? 0)}
                     </p>
                   </div>
                 </section>
 
-                {/* Automatic OBPay Merchant Account Scanner */}
-                <section
-                  aria-label="OBPay Merchant Account Scan"
-                  className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-5 shadow-xs"
-                >
-                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                    <div className="flex items-start gap-3.5">
-                      <span className="w-11 h-11 rounded-2xl bg-[#DCEBFF] border border-[#CFE0F5] flex items-center justify-center shrink-0">
-                        <ScanSearch className="w-5 h-5 text-[#991B1B]" />
-                      </span>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="font-display text-lg sm:text-xl text-[#1A1111]">
-                            OBPay Merchant Account Scan
-                          </h2>
-                          {obpayScanResult && (
-                            <span
-                              className={`px-2.5 py-0.5 rounded-md text-[11px] border ${
-                                obpayScanResult.reachable
-                                  ? 'bg-[#ECFDF3] border-[#BBF7D0] text-[#15803D]'
-                                  : obpayScanResult.configured
-                                    ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]'
-                                    : 'bg-[#F3F8FF] border-[#CFE0F5] text-[#6E5656]'
-                              }`}
-                            >
-                              {obpayScanResult.reachable
-                                ? 'Gateway Reachable'
-                                : obpayScanResult.configured
-                                  ? 'Configured (Unreachable)'
-                                  : 'OBPay Not Configured'}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-[#6E5656] mt-0.5">
-                          Automatically scans OBPay merchant IDs, account status, and wallet balance
-                          {obpayScanResult?.scannedAt
-                            ? ` · Last scan ${new Date(obpayScanResult.scannedAt).toLocaleTimeString()}`
-                            : ''}
-                        </p>
-                      </div>
-                    </div>
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void runObpayScan(obpayScanIdInput);
-                      }}
-                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
-                    >
-                      <input
-                        type="text"
-                        value={obpayScanIdInput}
-                        onChange={(e) => setObpayScanIdInput(e.target.value)}
-                        placeholder="Optional OBPay ID (Merchant / Account / Ref)"
-                        className="h-10 sm:w-64 px-3.5 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-xs text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
-                      />
-                      <button
-                        type="submit"
-                        disabled={obpayScanning}
-                        className="min-h-[40px] px-4 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${obpayScanning ? 'animate-spin' : ''}`} />
-                        <span>{obpayScanning ? 'Scanning OBPay...' : 'Scan OBPay ID'}</span>
-                      </button>
-                    </form>
-                  </div>
-
-                  {obpayScanError && (
-                    <div className="rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] px-4 py-2.5 text-xs text-[#B91C1C]">
-                      {obpayScanError}
-                    </div>
-                  )}
-
-                  {obpayScanResult && (
-                    <div className="space-y-4">
-                      <div className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] px-4 py-3 text-xs text-[#3F2E2E] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                        <span>{obpayScanResult.message}</span>
-                        <span className="text-[#6E5656] tabular-nums shrink-0">
-                          Env: {obpayScanResult.env.toUpperCase()}
-                          {obpayScanResult.endpointUsed ? ` · ${obpayScanResult.endpointUsed}` : ''}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                        <div className="rounded-2xl bg-[#F8FBFF] border border-[#CFE0F5] p-4">
-                          <p className="text-[11px] text-[#6E5656] uppercase tracking-wider">
-                            OBPay Merchant ID
-                          </p>
-                          <div className="mt-1.5 flex items-center justify-between gap-2">
-                            <p className="font-display text-sm sm:text-base text-[#1A1111] tabular-nums truncate">
-                              {obpayScanResult.merchantId || 'Not detected'}
-                            </p>
-                            {obpayScanResult.merchantId && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleCopyObpayId(obpayScanResult.merchantId!, 'merchant')
-                                }
-                                className="px-2 py-1 rounded-lg bg-white border border-[#CFE0F5] text-[11px] text-[#991B1B] inline-flex items-center gap-1 cursor-pointer shrink-0"
-                              >
-                                {copiedObpayField === 'merchant' ? (
-                                  <>
-                                    <Check className="w-3 h-3 text-[#15803D]" />
-                                    <span className="text-[#15803D]">Copied</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3 h-3" />
-                                    <span>Copy</span>
-                                  </>
-                                )}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="rounded-2xl bg-[#F8FBFF] border border-[#CFE0F5] p-4">
-                          <p className="text-[11px] text-[#6E5656] uppercase tracking-wider">
-                            OBPay Account ID
-                          </p>
-                          <div className="mt-1.5 flex items-center justify-between gap-2">
-                            <p className="font-display text-sm sm:text-base text-[#1A1111] tabular-nums truncate">
-                              {obpayScanResult.accountId || 'Not detected'}
-                            </p>
-                            {obpayScanResult.accountId && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleCopyObpayId(obpayScanResult.accountId!, 'account')
-                                }
-                                className="px-2 py-1 rounded-lg bg-white border border-[#CFE0F5] text-[11px] text-[#991B1B] inline-flex items-center gap-1 cursor-pointer shrink-0"
-                              >
-                                {copiedObpayField === 'account' ? (
-                                  <>
-                                    <Check className="w-3 h-3 text-[#15803D]" />
-                                    <span className="text-[#15803D]">Copied</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3 h-3" />
-                                    <span>Copy</span>
-                                  </>
-                                )}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="rounded-2xl bg-[#F8FBFF] border border-[#CFE0F5] p-4">
-                          <p className="text-[11px] text-[#6E5656] uppercase tracking-wider">
-                            Merchant Profile
-                          </p>
-                          <p className="mt-1.5 font-display text-sm sm:text-base text-[#1A1111] truncate">
-                            {obpayScanResult.businessName || 'GLOW UGANDA'}
-                          </p>
-                          <p className="text-[11px] text-[#6E5656] mt-0.5 truncate">
-                            {obpayScanResult.accountStatus
-                              ? `Status: ${obpayScanResult.accountStatus}`
-                              : obpayScanResult.baseUrl}
-                          </p>
-                        </div>
-
-                        <div className="rounded-2xl bg-[#F8FBFF] border border-[#CFE0F5] p-4">
-                          <p className="text-[11px] text-[#6E5656] uppercase tracking-wider inline-flex items-center gap-1">
-                            <Wallet className="w-3 h-3 text-[#991B1B]" />
-                            <span>OBPay Balance</span>
-                          </p>
-                          <p className="mt-1.5 font-display text-sm sm:text-base text-[#15803D] tabular-nums">
-                            {obpayScanResult.balance !== null
-                              ? `${obpayScanResult.balance.toLocaleString('en-US')} ${obpayScanResult.currency || 'UGX'}`
-                              : 'Unavailable'}
-                          </p>
-                          <p className="text-[11px] text-[#6E5656] mt-0.5 tabular-nums">
-                            {obpayScanResult.localSummary.obpayDepositCount} dep ·{' '}
-                            {obpayScanResult.localSummary.obpayWithdrawCount} wd ·{' '}
-                            {obpayScanResult.localSummary.obpayPendingCount} pending
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[11px]">
-                        {[
-                          ['OBPAY_API_KEY', obpayScanResult.credentialsStatus.apiKey],
-                          ['OBPAY_API_SECRET', obpayScanResult.credentialsStatus.apiSecret],
-                          ['OBPAY_PUBLIC_KEY', obpayScanResult.credentialsStatus.publicKey],
-                          ['OBPAY_MERCHANT_ID', obpayScanResult.credentialsStatus.merchantId],
-                          ['OBPAY_ACCOUNT_ID', obpayScanResult.credentialsStatus.accountId],
-                          ['Webhook Secret', obpayScanResult.credentialsStatus.webhookSecret],
-                        ].map(([label, ok]) => (
-                          <div
-                            key={String(label)}
-                            className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 ${
-                              ok
-                                ? 'bg-[#ECFDF3] border-[#BBF7D0] text-[#15803D]'
-                                : 'bg-[#F8FBFF] border-[#DCE8F7] text-[#6E5656]'
-                            }`}
-                          >
-                            <span className="truncate">{label}</span>
-                            <span className="font-medium shrink-0">{ok ? 'Set' : 'Missing'}</span>
-                          </div>
-                        ))}
-                      </div>
-
-                      {obpayScanResult.localSummary.matchedTransactions.length > 0 && (
-                        <div className="rounded-2xl border border-[#CFE0F5] divide-y divide-[#DCE8F7]">
-                          <div className="px-4 py-2.5 bg-[#F3F8FF] text-xs text-[#3F2E2E]">
-                            Matched OBPay Transactions (
-                            {obpayScanResult.localSummary.matchedTransactions.length})
-                          </div>
-                          {obpayScanResult.localSummary.matchedTransactions.map((tx) => (
-                            <div
-                              key={tx.id}
-                              className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs"
-                            >
-                              <div className="min-w-0">
-                                <span className="text-[#1A1111] font-medium">
-                                  {tx.investorName}
-                                </span>{' '}
-                                <span className="text-[#6E5656]">
-                                  · {tx.type} · {tx.reference}
-                                  {tx.gatewayTxId ? ` (${tx.gatewayTxId})` : ''}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                                <span className="text-[#1A1111]">{formatUGX(Math.abs(tx.amount))}</span>
-                                <span className="text-[#6E5656]">{tx.status}</span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </section>
-
                 {/* Investor Account Management */}
                 <section className="space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <h2 className="font-display text-xl text-[#1A1111]">
+                    <h2 className="font-display font-bold text-xl text-[#0D3B73]">
                       Investor&apos;s Account Management ({filteredInvestors.length})
                     </h2>
                     <div className="relative w-full sm:w-80">
-                      <Search className="w-4 h-4 text-[#6E5656] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="search"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search username, phone, email, or code"
-                        className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-xs sm:text-sm text-[#1A1111] placeholder:text-[#9E8484] focus:outline-none focus:border-[#991B1B]"
+                        className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-xs sm:text-sm text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none focus:border-[#2589F5]"
                       />
                     </div>
                   </div>
@@ -1184,21 +919,21 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                     {filteredInvestors.map((inv) => (
                       <article
                         key={inv.id}
-                        className="rounded-3xl bg-white border border-[#CFE0F5] p-5 sm:p-6 space-y-5 shadow-xs"
+                        className="rounded-3xl bg-white border border-[#D6E4F0] p-5 sm:p-6 space-y-5 shadow-xs"
                       >
                         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
                           <div>
                             <div className="flex flex-wrap items-center gap-2.5">
-                              <h3 className="font-display text-lg text-[#1A1111]">
+                              <h3 className="font-display font-bold text-lg text-[#0D3B73]">
                                 {inv.fullName}
                               </h3>
                               {inv.banned && (
-                                <span className="text-xs text-[#DC2626]">
+                                <span className="text-xs font-medium text-[#DC2626]">
                                   Account Banned
                                 </span>
                               )}
                               <span
-                                className={`text-xs ${
+                                className={`text-xs font-medium ${
                                   inv.withdrawRestricted
                                     ? 'text-[#DC2626]'
                                     : inv.activePlans.length > 0
@@ -1213,7 +948,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                                     : 'Withdraw Inactive (No VIP)'}
                               </span>
                             </div>
-                            <p className="mt-1 text-xs text-[#6E5656] tabular-nums">
+                            <p className="mt-1 text-xs text-[#64748B] tabular-nums">
                               {inv.countryCode} {inv.phone}
                               {inv.email ? ` · ${inv.email}` : ''} · Code: {inv.referralCode}
                             </p>
@@ -1228,7 +963,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                                 setGrantPlanId('');
                                 setGrantNote('');
                               }}
-                              className="min-h-[38px] px-3.5 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[38px] px-3.5 rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Gift className="w-3.5 h-3.5" />
                               <span>Grant Bonus / VIP</span>
@@ -1243,9 +978,9 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                                 setAdjustAmount('');
                                 setAdjustNote('');
                               }}
-                              className="min-h-[38px] px-3.5 rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] hover:bg-[#DCEBFF] text-[#1A1111] text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[38px] px-3.5 rounded-xl border border-[#D6E4F0] bg-[#F0F7FF] hover:bg-[#E0EEFF] text-[#0D3B73] font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                              <SlidersHorizontal className="w-3.5 h-3.5 text-[#991B1B]" />
+                              <SlidersHorizontal className="w-3.5 h-3.5 text-[#1267DC]" />
                               <span>Debit / Credit</span>
                             </button>
 
@@ -1253,7 +988,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                               type="button"
                               disabled={busyActionId === `restrict-${inv.id}`}
                               onClick={() => handleToggleWithdrawRestriction(inv)}
-                              className={`min-h-[38px] px-3.5 rounded-xl border text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
+                              className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
                                 inv.withdrawRestricted
                                   ? 'border-[#BBF7D0] bg-[#ECFDF3] text-[#15803D] hover:bg-[#DCFCE7]'
                                   : 'border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2]'
@@ -1276,7 +1011,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                               type="button"
                               disabled={busyActionId === `ban-${inv.id}`}
                               onClick={() => handleToggleBan(inv)}
-                              className={`min-h-[38px] px-3.5 rounded-xl border text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
+                              className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
                                 inv.banned
                                   ? 'border-[#BBF7D0] bg-[#ECFDF3] text-[#15803D] hover:bg-[#DCFCE7]'
                                   : 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]'
@@ -1299,7 +1034,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                               type="button"
                               disabled={busyActionId === `del-${inv.id}`}
                               onClick={() => setDeleteTarget(inv)}
-                              className="min-h-[38px] px-3.5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                              className="min-h-[38px] px-3.5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                             >
                               <UserX className="w-3.5 h-3.5" />
                               <span>Delete Account</span>
@@ -1308,69 +1043,71 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                         </div>
 
                         {/* Per-Investor Stats Grid */}
-                        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-4 border-t border-[#DCE8F7] text-xs">
+                        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-4 border-t border-[#E2ECF7] text-xs">
                           <div>
-                            <dt className="text-[#6E5656]">Bonus Wallet</dt>
-                            <dd className="mt-1 text-sm text-[#991B1B] tabular-nums">
+                            <dt className="text-[#64748B]">Bonus Wallet</dt>
+                            <dd className="mt-1 text-sm font-semibold text-[#1267DC] tabular-nums">
                               {formatUGX(inv.bonusWallet)}
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-[#6E5656]">Withdrawable Wallet</dt>
-                            <dd className="mt-1 text-sm text-[#1A1111] tabular-nums">
+                            <dt className="text-[#64748B]">Withdrawable Wallet</dt>
+                            <dd className="mt-1 text-sm font-semibold text-[#0F172A] tabular-nums">
                               {formatUGX(inv.withdrawableWallet)}
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-[#6E5656]">Total Deposit</dt>
-                            <dd className="mt-1 text-sm text-[#15803D] tabular-nums">
+                            <dt className="text-[#64748B]">Total Deposit</dt>
+                            <dd className="mt-1 text-sm font-semibold text-[#15803D] tabular-nums">
                               {formatUGX(inv.totalDeposited)}
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-[#6E5656]">Total Withdraw</dt>
-                            <dd className="mt-1 text-sm text-[#3F2E2E] tabular-nums">
+                            <dt className="text-[#64748B]">Total Withdraw</dt>
+                            <dd className="mt-1 text-sm font-semibold text-[#475569] tabular-nums">
                               {formatUGX(inv.totalWithdrawn)}
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-[#6E5656] flex items-center gap-1">
-                              <Users className="w-3.5 h-3.5 text-[#991B1B]" />
+                            <dt className="text-[#64748B] flex items-center gap-1">
+                              <Users className="w-3.5 h-3.5 text-[#1267DC]" />
                               <span>Total Invited</span>
                             </dt>
-                            <dd className="mt-1 text-sm text-[#1A1111] tabular-nums">
+                            <dd className="mt-1 text-sm font-semibold text-[#0F172A] tabular-nums">
                               {inv.totalInvitedMembers}
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-[#6E5656]">Invited Investors</dt>
-                            <dd className="mt-1 text-sm text-[#991B1B] tabular-nums">
+                            <dt className="text-[#64748B]">Invited Investors</dt>
+                            <dd className="mt-1 text-sm font-semibold text-[#1267DC] tabular-nums">
                               {inv.totalInvitedInvestors}
                             </dd>
                           </div>
                         </dl>
 
                         {/* Active Plans List with Remove Button */}
-                        <div className="pt-4 border-t border-[#DCE8F7]">
-                          <p className="text-xs text-[#5A4747] mb-2.5">
+                        <div className="pt-4 border-t border-[#E2ECF7]">
+                          <p className="text-xs text-[#475569] mb-2.5">
                             Active Plans ({inv.activePlans.length}) · Total Invested:{' '}
-                            <span className="tabular-nums text-[#1A1111]">{formatUGX(inv.totalInvested)}</span>
+                            <span className="font-semibold tabular-nums text-[#0F172A]">
+                              {formatUGX(inv.totalInvested)}
+                            </span>
                           </p>
 
                           {inv.activePlans.length === 0 ? (
-                            <p className="text-xs text-[#6E5656]">No active plans on this account.</p>
+                            <p className="text-xs text-[#64748B]">No active plans on this account.</p>
                           ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                               {inv.activePlans.map((plan) => (
                                 <div
                                   key={plan.id}
-                                  className="rounded-2xl bg-[#F3F8FF] border border-[#CFE0F5] px-4 py-3 flex items-center justify-between gap-3"
+                                  className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] px-4 py-3 flex items-center justify-between gap-3"
                                 >
                                   <div className="min-w-0">
-                                    <p className="text-xs sm:text-sm text-[#1A1111] truncate">
+                                    <p className="text-xs sm:text-sm font-medium text-[#0F172A] truncate">
                                       {plan.productName}
                                     </p>
-                                    <p className="text-[11px] text-[#6E5656] tabular-nums mt-0.5">
+                                    <p className="text-[11px] text-[#64748B] tabular-nums mt-0.5">
                                       {formatUGX(plan.investAmount)} · +{formatUGX(plan.dailyIncome)}/day · Day{' '}
                                       {plan.daysClaimed}/{plan.cycleDays}
                                     </p>
@@ -1379,7 +1116,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                                     type="button"
                                     disabled={busyActionId === `rm-${plan.id}`}
                                     onClick={() => handleRemovePlan(inv, plan.id, plan.productName)}
-                                    className="min-h-[34px] px-3 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-xs inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-60"
+                                    className="min-h-[34px] px-3 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] font-medium text-xs inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-60"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                     <span>Remove</span>
@@ -1402,20 +1139,20 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
       {/* Grant Bonus / VIP Plan Modal */}
       {grantTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A1111]/45 backdrop-blur-xs p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0D3B73]/45 backdrop-blur-xs p-0 sm:p-4"
           onClick={() => setGrantTarget(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#CFE0F5] p-6 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#D6E4F0] p-6 space-y-4 shadow-2xl"
           >
-            <h3 className="font-display text-lg text-[#1A1111]">
+            <h3 className="font-display font-bold text-lg text-[#0D3B73]">
               Grant Bonus / VIP · {grantTarget.fullName}
             </h3>
 
             <form onSubmit={handleGrantSubmit} className="space-y-4">
               <div>
-                <label htmlFor="grant-bonus" className="block text-xs text-[#3F2E2E] mb-1.5">
+                <label htmlFor="grant-bonus" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                   Bonus Credit (UGX · optional)
                 </label>
                 <input
@@ -1425,19 +1162,19 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   value={grantBonus}
                   onChange={(e) => setGrantBonus(e.target.value)}
                   placeholder="e.g. 15000"
-                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-sm tabular-nums text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none focus:border-[#2589F5]"
                 />
               </div>
 
               <div>
-                <label htmlFor="grant-vip" className="block text-xs text-[#3F2E2E] mb-1.5">
+                <label htmlFor="grant-vip" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                   Activate VIP Skincare Plan (optional)
                 </label>
                 <select
                   id="grant-vip"
                   value={grantPlanId}
                   onChange={(e) => setGrantPlanId(e.target.value)}
-                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-sm text-[#0F172A] focus:outline-none focus:border-[#2589F5]"
                 >
                   <option value="">None (bonus only)</option>
                   {GLOW_PRODUCT_PLANS.map((p) => (
@@ -1449,7 +1186,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               </div>
 
               <div>
-                <label htmlFor="grant-note" className="block text-xs text-[#3F2E2E] mb-1.5">
+                <label htmlFor="grant-note" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                   Note (optional)
                 </label>
                 <input
@@ -1458,7 +1195,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   value={grantNote}
                   onChange={(e) => setGrantNote(e.target.value)}
                   placeholder="e.g. VIP reward grant"
-                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none focus:border-[#2589F5]"
                 />
               </div>
 
@@ -1466,14 +1203,14 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 <button
                   type="button"
                   onClick={() => setGrantTarget(null)}
-                  className="flex-1 min-h-[44px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] text-xs text-[#3F2E2E] cursor-pointer"
+                  className="flex-1 min-h-[44px] rounded-xl border border-[#CBD5E1] bg-[#F8FBFF] hover:bg-[#E0EEFF] text-xs font-semibold text-[#475569] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={busyActionId === `grant-${grantTarget.id}`}
-                  className="flex-1 min-h-[44px] rounded-xl glow-primary-gradient text-white text-xs cursor-pointer disabled:opacity-60"
+                  className="flex-1 min-h-[44px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-xs cursor-pointer disabled:opacity-60"
                 >
                   {busyActionId === `grant-${grantTarget.id}` ? 'Applying...' : 'Confirm Grant'}
                 </button>
@@ -1486,14 +1223,14 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
       {/* Debit / Credit Adjustment Modal */}
       {adjustTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A1111]/45 backdrop-blur-xs p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0D3B73]/45 backdrop-blur-xs p-0 sm:p-4"
           onClick={() => setAdjustTarget(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#CFE0F5] p-6 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#D6E4F0] p-6 space-y-4 shadow-2xl"
           >
-            <h3 className="font-display text-lg text-[#1A1111]">
+            <h3 className="font-display font-bold text-lg text-[#0D3B73]">
               Debit / Credit Adjustment · {adjustTarget.fullName}
             </h3>
 
@@ -1504,10 +1241,10 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                     key={dir}
                     type="button"
                     onClick={() => setAdjustDirection(dir)}
-                    className={`min-h-[42px] rounded-xl border text-xs capitalize cursor-pointer ${
+                    className={`min-h-[42px] rounded-xl border text-xs font-semibold capitalize cursor-pointer ${
                       adjustDirection === dir
-                        ? 'glow-primary-gradient border-transparent text-white'
-                        : 'bg-[#F3F8FF] border-[#CFE0F5] text-[#5A4747]'
+                        ? 'glow-primary-gradient border-transparent text-white shadow-xs'
+                        : 'bg-[#F8FBFF] border-[#CBD5E1] text-[#475569]'
                     }`}
                   >
                     {dir === 'credit' ? 'Credit (+)' : 'Debit (-)'}
@@ -1516,7 +1253,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               </div>
 
               <div>
-                <label htmlFor="adj-wallet" className="block text-xs text-[#3F2E2E] mb-1.5">
+                <label htmlFor="adj-wallet" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                   Target Wallet
                 </label>
                 <select
@@ -1525,7 +1262,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   onChange={(e) =>
                     setAdjustWallet(e.target.value as 'withdrawableWallet' | 'bonusWallet')
                   }
-                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-sm text-[#0F172A] focus:outline-none focus:border-[#2589F5]"
                 >
                   <option value="withdrawableWallet">
                     Withdrawable Wallet ({formatUGX(adjustTarget.withdrawableWallet)})
@@ -1537,7 +1274,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               </div>
 
               <div>
-                <label htmlFor="adj-amount" className="block text-xs text-[#3F2E2E] mb-1.5">
+                <label htmlFor="adj-amount" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                   Amount (UGX)
                 </label>
                 <input
@@ -1548,12 +1285,12 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   value={adjustAmount}
                   onChange={(e) => setAdjustAmount(e.target.value)}
                   placeholder="e.g. 20000"
-                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm tabular-nums text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-sm tabular-nums text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none focus:border-[#2589F5]"
                 />
               </div>
 
               <div>
-                <label htmlFor="adj-note" className="block text-xs text-[#3F2E2E] mb-1.5">
+                <label htmlFor="adj-note" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                   Reason / Note (optional)
                 </label>
                 <input
@@ -1562,7 +1299,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   value={adjustNote}
                   onChange={(e) => setAdjustNote(e.target.value)}
                   placeholder="e.g. Manual deposit reconciliation"
-                  className="w-full h-11 px-4 rounded-xl bg-[#F3F8FF] border border-[#BFD4EE] text-sm text-[#1A1111] focus:outline-none focus:border-[#991B1B]"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none focus:border-[#2589F5]"
                 />
               </div>
 
@@ -1570,14 +1307,14 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 <button
                   type="button"
                   onClick={() => setAdjustTarget(null)}
-                  className="flex-1 min-h-[44px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] text-xs text-[#3F2E2E] cursor-pointer"
+                  className="flex-1 min-h-[44px] rounded-xl border border-[#CBD5E1] bg-[#F8FBFF] hover:bg-[#E0EEFF] text-xs font-semibold text-[#475569] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={busyActionId === `adj-${adjustTarget.id}`}
-                  className="flex-1 min-h-[44px] rounded-xl glow-primary-gradient text-white text-xs cursor-pointer disabled:opacity-60"
+                  className="flex-1 min-h-[44px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-xs cursor-pointer disabled:opacity-60"
                 >
                   {busyActionId === `adj-${adjustTarget.id}` ? 'Saving...' : 'Apply Adjustment'}
                 </button>
@@ -1590,27 +1327,27 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
       {/* Delete Investor Account Confirmation Modal */}
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A1111]/45 backdrop-blur-xs p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0D3B73]/45 backdrop-blur-xs p-0 sm:p-4"
           onClick={() => setDeleteTarget(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#CFE0F5] p-6 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#D6E4F0] p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] flex items-center justify-center shrink-0">
                 <UserX className="w-5 h-5 text-[#B91C1C]" />
               </div>
               <div>
-                <h3 className="font-display text-lg text-[#1A1111]">
+                <h3 className="font-display font-bold text-lg text-[#0D3B73]">
                   Delete Investor Account
                 </h3>
-                <p className="text-xs text-[#6E5656]">{deleteTarget.fullName}</p>
+                <p className="text-xs text-[#64748B]">{deleteTarget.fullName}</p>
               </div>
             </div>
 
-            <p className="text-xs sm:text-sm text-[#5A4747] leading-relaxed">
-              Deleting <span className="text-[#1A1111]">{deleteTarget.fullName}</span> (
+            <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+              Deleting <span className="font-semibold text-[#0F172A]">{deleteTarget.fullName}</span> (
               <span className="tabular-nums">
                 {deleteTarget.countryCode} {deleteTarget.phone}
               </span>
@@ -1622,7 +1359,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="flex-1 min-h-[44px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] text-xs text-[#3F2E2E] cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl border border-[#CBD5E1] bg-[#F8FBFF] hover:bg-[#E0EEFF] text-xs font-semibold text-[#475569] cursor-pointer"
               >
                 Cancel
               </button>
@@ -1630,7 +1367,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 type="button"
                 disabled={busyActionId === `del-${deleteTarget.id}`}
                 onClick={handleConfirmDeleteInvestor}
-                className="flex-1 min-h-[44px] rounded-xl glow-primary-gradient text-white text-xs cursor-pointer disabled:opacity-60"
+                className="flex-1 min-h-[44px] rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold text-xs cursor-pointer disabled:opacity-60"
               >
                 {busyActionId === `del-${deleteTarget.id}`
                   ? 'Deleting...'
@@ -1644,26 +1381,26 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
       {/* Delete / Reset Website Data Confirmation Modal */}
       {showResetModal && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A1111]/45 backdrop-blur-xs p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0D3B73]/45 backdrop-blur-xs p-0 sm:p-4"
           onClick={() => setShowResetModal(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#CFE0F5] p-6 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#D6E4F0] p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5 text-[#B91C1C]" />
               </div>
               <div>
-                <h3 className="font-display text-lg text-[#1A1111]">
+                <h3 className="font-display font-bold text-lg text-[#0D3B73]">
                   Delete &amp; Reset Website Data
                 </h3>
-                <p className="text-xs text-[#6E5656]">Permanent website data reset</p>
+                <p className="text-xs text-[#64748B]">Permanent website data reset</p>
               </div>
             </div>
 
-            <p className="text-xs sm:text-sm text-[#5A4747] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
               This will permanently delete all registered investor accounts, wallet balances,
               deposits, withdrawals, active plans, support tickets, and live chats from persistent
               storage. Your Admin passcode stays intact.
@@ -1673,7 +1410,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
               <button
                 type="button"
                 onClick={() => setShowResetModal(false)}
-                className="flex-1 min-h-[44px] rounded-xl border border-[#CFE0F5] bg-[#F3F8FF] text-xs text-[#3F2E2E] cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl border border-[#CBD5E1] bg-[#F8FBFF] hover:bg-[#E0EEFF] text-xs font-semibold text-[#475569] cursor-pointer"
               >
                 Cancel
               </button>
@@ -1681,7 +1418,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                 type="button"
                 disabled={busyActionId === 'reset-website'}
                 onClick={handleConfirmResetWebsite}
-                className="flex-1 min-h-[44px] rounded-xl glow-primary-gradient text-white text-xs cursor-pointer disabled:opacity-60"
+                className="flex-1 min-h-[44px] rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold text-xs cursor-pointer disabled:opacity-60"
               >
                 {busyActionId === 'reset-website' ? 'Resetting...' : 'Confirm Delete Website Data'}
               </button>

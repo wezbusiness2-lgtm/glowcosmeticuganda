@@ -174,26 +174,26 @@ export const InvestorLiveChat: React.FC<InvestorLiveChatProps> = ({ user }) => {
   return (
     <section
       aria-label="Live chat with GLOW UGANDA Admin"
-      className="rounded-3xl bg-white border border-[#CFE0F5] overflow-hidden flex flex-col shadow-xs"
+      className="rounded-3xl bg-white border border-[#D6E4F0] overflow-hidden flex flex-col shadow-xs"
     >
       {/* Header */}
-      <div className="px-5 sm:px-6 py-4 glow-rose-surface border-b border-[#CFE0F5] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-5 sm:px-6 py-4 glow-rose-surface border-b border-[#D6E4F0] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#DCEBFF] flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5 text-[#991B1B]" />
+          <div className="w-10 h-10 rounded-xl bg-[#E0EEFF] flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5 text-[#1267DC]" />
           </div>
           <div className="min-w-0">
-            <h2 className="font-display text-lg text-[#1A1111] truncate">
+            <h2 className="font-display font-bold text-lg text-[#0D3B73] truncate">
               Live Chat with Admin
             </h2>
-            <p className="text-xs flex items-center gap-1.5 text-[#5A4747]">
+            <p className="text-xs flex items-center gap-1.5 text-[#475569]">
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
                   adminOnline
                     ? 'bg-[#16A34A]'
                     : wsConnected
-                      ? 'bg-[#991B1B]'
-                      : 'bg-[#9CA3AF]'
+                      ? 'bg-[#2589F5]'
+                      : 'bg-[#94A3B8]'
                 }`}
               />
               <span>
@@ -207,16 +207,16 @@ export const InvestorLiveChat: React.FC<InvestorLiveChatProps> = ({ user }) => {
           </div>
         </div>
 
-        <span className="text-xs text-[#6E5656]">Direct Support · {user.fullName}</span>
+        <span className="text-xs text-[#64748B]">Direct Support · {user.fullName}</span>
       </div>
 
       {/* Messages */}
-      <div className="h-[340px] overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F5FAFF]">
+      <div className="h-[340px] overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F4F8FC]">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4 space-y-2">
-            <MessageCircle className="w-8 h-8 text-[#991B1B]" />
-            <p className="text-sm text-[#1A1111]">Start a live conversation with Admin</p>
-            <p className="text-xs text-[#6E5656] leading-relaxed max-w-md">
+            <MessageCircle className="w-8 h-8 text-[#1267DC]" />
+            <p className="text-sm font-semibold text-[#0D3B73]">Start a live conversation with Admin</p>
+            <p className="text-xs text-[#64748B] leading-relaxed max-w-md">
               Ask about deposits, VIP products, referrals, or withdrawals. Messages are delivered
               live to GLOW UGANDA Admin.
             </p>
@@ -229,19 +229,19 @@ export const InvestorLiveChat: React.FC<InvestorLiveChatProps> = ({ user }) => {
                 key={msg.id}
                 className={`flex flex-col ${isInvestor ? 'items-end' : 'items-start'}`}
               >
-                <span className="text-[11px] text-[#6E5656] mb-1 px-1">
+                <span className="text-[11px] text-[#64748B] mb-1 px-1">
                   {isInvestor ? 'You' : msg.senderName}
                 </span>
                 <div
                   className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words ${
                     isInvestor
                       ? 'glow-primary-gradient text-white rounded-br-sm'
-                      : 'bg-[#E8F2FF] border border-[#CFE0F5] text-[#1A1111] rounded-bl-sm'
+                      : 'bg-white border border-[#D6E4F0] text-[#0F172A] rounded-bl-sm'
                   }`}
                 >
                   {msg.text}
                 </div>
-                <span className="text-[10px] text-[#8C7171] mt-1 px-1 tabular-nums">
+                <span className="text-[10px] text-[#94A3B8] mt-1 px-1 tabular-nums">
                   {new Date(msg.createdAt).toLocaleTimeString('en-GB', {
                     hour: '2-digit',
                     minute: '2-digit',
@@ -263,7 +263,7 @@ export const InvestorLiveChat: React.FC<InvestorLiveChatProps> = ({ user }) => {
       {/* Composer */}
       <form
         onSubmit={handleSend}
-        className="p-3.5 sm:p-4 bg-white border-t border-[#CFE0F5] flex items-center gap-2.5"
+        className="p-3.5 sm:p-4 bg-white border-t border-[#D6E4F0] flex items-center gap-2.5"
       >
         <input
           type="text"
@@ -272,13 +272,13 @@ export const InvestorLiveChat: React.FC<InvestorLiveChatProps> = ({ user }) => {
           maxLength={1500}
           placeholder="Write a message to Admin..."
           aria-label="Message to Admin"
-          className="flex-1 h-12 px-4 rounded-xl bg-[#F3F8FF] border border-[#CFE0F5] text-sm text-[#1A1111] placeholder:text-[#9A8181] focus:outline-none focus:border-[#991B1B]"
+          className="flex-1 h-12 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none focus:border-[#2589F5]"
         />
         <button
           type="submit"
           disabled={!draft.trim() || sending}
           aria-label="Send message"
-          className="h-12 px-5 rounded-xl glow-primary-gradient hover:brightness-110 text-white text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+          className="h-12 px-5 rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
         >
           <Send className="w-4 h-4" />
           <span>Send</span>

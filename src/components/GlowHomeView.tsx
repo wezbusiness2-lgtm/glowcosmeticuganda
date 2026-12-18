@@ -139,9 +139,13 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
   const activePendingDeposit = transactions.find(
     (t) => t.type === 'Deposit' && t.status === 'Pending'
   );
+  const activeProcessingWithdraw = transactions.find(
+    (t) => t.type === 'Withdrawal' && t.status === 'Processing'
+  );
   const pendingRemainingSeconds = activePendingDeposit
     ? getDepositRemainingSeconds(activePendingDeposit, nowMs)
     : 0;
+  const homePollRef = useRef(false);
 
   useEffect(() => {
     if (!activePendingDeposit) return;
@@ -151,6 +155,42 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
     }, 1000);
     return () => window.clearInterval(timer);
   }, [activePendingDeposit?.id]);
+
+  useEffect(() => {
+    if (!activePendingDeposit && !activeProcessingWithdraw) return;
+    const pollTimer = window.setInterval(async () => {
+      if (homePollRef.current) return;
+      homePollRef.current = true;
+      try {
+        if (activePendingDeposit) {
+          const nextState = await glowApi.checkDeposit(activePendingDeposit.id);
+          const updated = nextState.transactions.find((t) => t.id === activePendingDeposit.id);
+          if (nextState.confirmed || (updated && updated.status !== 'Pending')) {
+            onDashboardUpdated(
+              nextState,
+              nextState.statusMessage ||
+                (nextState.confirmed ? 'Deposit confirmed and added to your wallet.' : 'Deposit status updated.')
+            );
+          }
+        } else if (activeProcessingWithdraw) {
+          const nextState = await glowApi.checkWithdraw(activeProcessingWithdraw.id);
+          const updated = nextState.transactions.find((t) => t.id === activeProcessingWithdraw.id);
+          if (nextState.confirmed || (updated && updated.status !== 'Processing')) {
+            onDashboardUpdated(
+              nextState,
+              nextState.statusMessage ||
+                (nextState.confirmed ? 'Withdrawal payout completed.' : 'Withdrawal status updated.')
+            );
+          }
+        }
+      } catch {
+        // Ignore transient background poll errors
+      } finally {
+        homePollRef.current = false;
+      }
+    }, 6000);
+    return () => window.clearInterval(pollTimer);
+  }, [activePendingDeposit?.id, activeProcessingWithdraw?.id, onDashboardUpdated]);
 
   useEffect(() => {
     if (!activePendingDeposit) return;

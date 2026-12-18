@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { glowApi } from '../lib/api';
 import type { UserDashboardState } from '../types/glow';
@@ -9,6 +9,7 @@ interface AuthViewProps {
 }
 
 const UGANDA_CODE = '+256';
+const REF_STORAGE_KEY = 'glow_uganda_ref_code';
 
 function stripUgandaPrefix(raw: string): string {
   const trimmed = raw.trim();
@@ -18,24 +19,66 @@ function stripUgandaPrefix(raw: string): string {
   return trimmed;
 }
 
+function readInitialReferralCode(): { code: string; fromInviteLink: boolean } {
+  if (typeof window === 'undefined') return { code: '', fromInviteLink: false };
+  const params = new URLSearchParams(window.location.search);
+  const rawUrlCode =
+    params.get('ref') || params.get('referralCode') || params.get('invite') || params.get('code');
+  const cleanedUrl = rawUrlCode ? rawUrlCode.trim().toUpperCase().slice(0, 16) : '';
+  if (cleanedUrl) {
+    try {
+      localStorage.setItem(REF_STORAGE_KEY, cleanedUrl);
+    } catch {
+      // Ignore storage failures
+    }
+    return { code: cleanedUrl, fromInviteLink: true };
+  }
+  try {
+    const saved = localStorage.getItem(REF_STORAGE_KEY)?.trim().toUpperCase().slice(0, 16) || '';
+    if (saved) return { code: saved, fromInviteLink: true };
+  } catch {
+    // Ignore storage failures
+  }
+  return { code: '', fromInviteLink: false };
+}
+
 export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
+  const initialRef = readInitialReferralCode();
   const [mode, setMode] = useState<'register' | 'signin'>('register');
   const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [referralCode, setReferralCode] = useState(() => {
-    if (typeof window === 'undefined') return '';
-    return new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase() || '';
-  });
-  const [hasUrlRef] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return Boolean(new URLSearchParams(window.location.search).get('ref')?.trim());
-  });
+  const [referralCode, setReferralCode] = useState(initialRef.code);
+  const [autoFilledSource, setAutoFilledSource] = useState<'link' | 'default' | null>(
+    initialRef.fromInviteLink ? 'link' : null
+  );
+  const userEditedRef = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialRef.code) return;
+    let active = true;
+    glowApi
+      .getDefaultReferralCode()
+      .then((res) => {
+        if (!active || userEditedRef.current) return;
+        const code = res.defaultReferralCode?.trim().toUpperCase();
+        if (code) {
+          setReferralCode(code);
+          setAutoFilledSource('default');
+        }
+      })
+      .catch(() => {
+        // Optional field remains blank if default lookup fails
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialRef.code]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,6 +106,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
               password,
             });
       onAuthenticated(state);
+      if (mode === 'register') {
+        try {
+          localStorage.removeItem(REF_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to complete request.');
     } finally {
@@ -251,13 +301,19 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                   type="text"
                   value={referralCode}
                   maxLength={16}
-                  onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    userEditedRef.current = true;
+                    setAutoFilledSource(null);
+                    setReferralCode(e.target.value.toUpperCase());
+                  }}
                   placeholder="Enter referral code (optional)"
                   className="w-full h-12 px-4 rounded-xl bg-white border border-[#CBD5E1] text-[15px] font-normal text-[#0F172A] placeholder:text-[#7A869A] tabular-nums tracking-wide focus:outline-none focus:border-[#2589F5] transition-colors"
                 />
-                {hasUrlRef && referralCode.trim() && (
+                {autoFilledSource && referralCode.trim() && (
                   <p className="mt-1.5 text-xs font-medium text-[#15803D]">
-                    Invitation code will be linked automatically when you register.
+                    {autoFilledSource === 'link'
+                      ? 'Invitation code filled automatically from your referral link.'
+                      : 'Referral code filled automatically — you can change or clear it anytime.'}
                   </p>
                 )}
               </div>

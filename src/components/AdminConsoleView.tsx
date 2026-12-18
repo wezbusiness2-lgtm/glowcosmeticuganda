@@ -10,6 +10,7 @@ import {
   Lock,
   MessageCircle,
   RefreshCw,
+  ScanSearch,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -28,9 +29,11 @@ import {
 } from '../data/glowPlans';
 import { getAdminToken, glowApi } from '../lib/api';
 import type {
+  AdminGatewayStatusResponse,
   AdminInvestorSummary,
   AdminOverviewResponse,
 } from '../types/glow';
+import { AdminGatewayScanPanel } from './AdminGatewayScanPanel';
 import { AdminLiveChatPanel } from './AdminLiveChatPanel';
 
 interface AdminConsoleViewProps {
@@ -48,11 +51,12 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
+  const [gatewayStatus, setGatewayStatus] = useState<AdminGatewayStatusResponse | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeSection, setActiveSection] = useState<'accounts' | 'referrals' | 'chat'>('accounts');
+  const [activeSection, setActiveSection] = useState<'accounts' | 'gateway' | 'referrals' | 'chat'>('accounts');
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [copiedAdminRef, setCopiedAdminRef] = useState<'code' | 'link' | null>(null);
 
@@ -77,12 +81,19 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
     setLoadingOverview(true);
     setActionError(null);
     try {
-      const data = await glowApi.admin.getOverview();
+      const [data, gateway] = await Promise.all([
+        glowApi.admin.getOverview(),
+        glowApi.admin.getGatewayStatus().catch(() => null),
+      ]);
       setOverview(data);
+      if (gateway) {
+        setGatewayStatus(gateway);
+      }
       setAuthenticated(true);
     } catch (err) {
       setAuthenticated(false);
       setOverview(null);
+      setGatewayStatus(null);
       setAuthError(err instanceof Error ? err.message : 'Admin session expired.');
     } finally {
       setLoadingOverview(false);
@@ -455,6 +466,33 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
                   </button>
                   <button
                     type="button"
+                    onClick={() => setActiveSection('gateway')}
+                    className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      activeSection === 'gateway'
+                        ? 'glow-primary-gradient text-white shadow-xs'
+                        : 'text-[#475569] hover:text-[#0D3B73]'
+                    }`}
+                  >
+                    <ScanSearch className="w-4 h-4" />
+                    <span>Gateway Scan</span>
+                    {gatewayStatus &&
+                      gatewayStatus.stats.pendingDeposits +
+                        gatewayStatus.stats.processingWithdrawals >
+                        0 && (
+                        <span
+                          className={`min-w-[20px] h-[20px] px-1.5 rounded-full text-[11px] font-semibold inline-flex items-center justify-center tabular-nums ${
+                            activeSection === 'gateway'
+                              ? 'bg-white text-[#1267DC]'
+                              : 'bg-[#FEF3C7] text-[#B45309]'
+                          }`}
+                        >
+                          {gatewayStatus.stats.pendingDeposits +
+                            gatewayStatus.stats.processingWithdrawals}
+                        </span>
+                      )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setActiveSection('referrals')}
                     className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       activeSection === 'referrals'
@@ -535,6 +573,18 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({ onBackToApp 
             <div className={activeSection === 'chat' ? 'block' : 'hidden'}>
               <AdminLiveChatPanel onTotalUnreadChange={setChatUnreadCount} />
             </div>
+
+            {activeSection === 'gateway' && (
+              <AdminGatewayScanPanel
+                gateway={gatewayStatus}
+                onGatewayUpdated={setGatewayStatus}
+                onOverviewUpdated={setOverview}
+                onNotice={(msg) => {
+                  if (msg) showNotice(msg);
+                }}
+                onError={(msg) => setActionError(msg || null)}
+              />
+            )}
 
             {activeSection === 'referrals' && overview?.adminReferral && (() => {
               const adminRef = overview.adminReferral;

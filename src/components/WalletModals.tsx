@@ -48,7 +48,7 @@ const ModalContainer: React.FC<ModalContainerProps> = ({ title, onClose, childre
 function detectUgandaNetwork(raw: string): 'MTN MoMo' | 'Airtel Money' | null {
   const digits = raw.replace(/\D/g, '');
   const local = digits.startsWith('256') ? `0${digits.slice(3)}` : digits;
-  if (/^0(77|78|76|39)/.test(local)) return 'MTN MoMo';
+  if (/^0(77|78|76|79|39)/.test(local)) return 'MTN MoMo';
   if (/^0(70|75|74|20)/.test(local)) return 'Airtel Money';
   return null;
 }
@@ -104,6 +104,7 @@ export const DepositModal: React.FC<{
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const syncedExpiredRef = useRef<string | null>(null);
+  const depositPollInFlightRef = useRef(false);
 
   useEffect(() => {
     if (!pendingTx || pendingTx.status !== 'Pending') return;
@@ -113,6 +114,36 @@ export const DepositModal: React.FC<{
     }, 1000);
     return () => window.clearInterval(timer);
   }, [pendingTx?.id, pendingTx?.status]);
+
+  useEffect(() => {
+    if (!pendingTx || pendingTx.status !== 'Pending') return;
+    const pollId = window.setInterval(() => {
+      if (depositPollInFlightRef.current) return;
+      depositPollInFlightRef.current = true;
+      glowApi
+        .checkDeposit(pendingTx.id)
+        .then((nextState) => {
+          onStatusSync?.(nextState);
+          const updatedTx = nextState.transactions.find((t) => t.id === pendingTx.id) || null;
+          if (updatedTx) {
+            setPendingTx(updatedTx);
+          }
+          if (nextState.confirmed) {
+            onConfirmed(nextState);
+            onClose();
+          } else if (updatedTx && (updatedTx.status === 'Failed' || updatedTx.status === 'Expired')) {
+            setError(nextState.statusMessage || updatedTx.note);
+          }
+        })
+        .catch(() => {
+          // Retry on next interval
+        })
+        .finally(() => {
+          depositPollInFlightRef.current = false;
+        });
+    }, 4000);
+    return () => window.clearInterval(pollId);
+  }, [pendingTx?.id, pendingTx?.status, onConfirmed, onClose, onStatusSync]);
 
   useEffect(() => {
     if (!pendingTx || pendingTx.status !== 'Pending') return;
@@ -133,7 +164,7 @@ export const DepositModal: React.FC<{
         } else {
           setError(
             nextState.statusMessage ||
-              'This deposit request expired after 5 minutes without approval.'
+              'This deposit prompt expired before approval.'
           );
         }
       })
@@ -246,7 +277,7 @@ export const DepositModal: React.FC<{
                 ? 'Deposit request expired'
                 : isFailed
                   ? 'Deposit not completed'
-                  : 'Deposit Request Recorded'}
+                  : 'Approve PIN Prompt on Your Phone'}
             </h4>
             <p className="text-sm text-[#475569] leading-relaxed max-w-sm mx-auto">
               {isExpired ? (
@@ -255,20 +286,28 @@ export const DepositModal: React.FC<{
                   <span className="font-semibold text-[#1267DC] tabular-nums">
                     {formatUGX(pendingTx.amount)}
                   </span>{' '}
-                  was not verified within 5 minutes and has expired. Please start a new deposit.
+                  was not approved in time and has expired. Please start a new deposit.
                 </>
-              ) : (
+              ) : isFailed ? (
                 <>
-                  Your <span className="font-medium text-[#0F172A]">{networkShort}</span> deposit
-                  request for{' '}
+                  Your deposit request for{' '}
                   <span className="font-semibold text-[#1267DC] tabular-nums">
                     {formatUGX(pendingTx.amount)}
                   </span>{' '}
-                  from{' '}
+                  was not completed. Please start a new deposit.
+                </>
+              ) : (
+                <>
+                  A <span className="font-medium text-[#0F172A]">{networkShort}</span> payment
+                  prompt for{' '}
+                  <span className="font-semibold text-[#1267DC] tabular-nums">
+                    {formatUGX(pendingTx.amount)}
+                  </span>{' '}
+                  was sent to{' '}
                   <span className="font-medium text-[#0F172A] tabular-nums">
                     {pendingTx.phoneNumber || phoneNumber}
-                  </span>{' '}
-                  has been recorded and is awaiting verification.
+                  </span>
+                  . Enter your mobile money PIN — your balance updates automatically.
                 </>
               )}
             </p>
@@ -470,7 +509,7 @@ export const DepositModal: React.FC<{
         </div>
 
         <p className="text-xs text-[#64748B] text-center">
-          Deposit request stays active for 5 minutes while awaiting verification.
+          You will receive an automatic mobile money PIN prompt on your phone to confirm.
         </p>
 
         <button
@@ -478,7 +517,7 @@ export const DepositModal: React.FC<{
           disabled={loading}
           className="w-full min-h-[54px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-base inline-flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60 shadow-[0_6px_16px_rgba(22,163,74,0.28)]"
         >
-          <span>{loading ? 'Submitting...' : `Submit Deposit (${formatUGX(numericDeposit)})`}</span>
+          <span>{loading ? 'Sending prompt...' : `Deposit Now (${formatUGX(numericDeposit)})`}</span>
           <ArrowRight className="w-5 h-5" />
         </button>
       </form>
@@ -511,6 +550,42 @@ export const WithdrawModal: React.FC<{
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const withdrawPollInFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (!pendingTx || pendingTx.status !== 'Processing') return;
+    const pollId = window.setInterval(() => {
+      if (withdrawPollInFlightRef.current) return;
+      withdrawPollInFlightRef.current = true;
+      glowApi
+        .checkWithdraw(pendingTx.id)
+        .then((nextState) => {
+          if (nextState.confirmed) {
+            onSuccess(nextState);
+            onClose();
+            return;
+          }
+          const updatedTx = nextState.transactions.find((t) => t.id === pendingTx.id) || pendingTx;
+          setPendingTx(updatedTx);
+          if (updatedTx.status === 'Failed') {
+            onRequestCreated?.(nextState);
+            setError(
+              nextState.statusMessage ||
+                'This withdrawal could not be completed. Held funds were returned to your wallet.'
+            );
+          } else if (nextState.statusMessage) {
+            setStatusMessage(nextState.statusMessage);
+          }
+        })
+        .catch(() => {
+          // Retry on next interval
+        })
+        .finally(() => {
+          withdrawPollInFlightRef.current = false;
+        });
+    }, 4000);
+    return () => window.clearInterval(pollId);
+  }, [pendingTx?.id, pendingTx?.status, onSuccess, onClose, onRequestCreated]);
 
   const numericAmount = Math.max(0, Math.round(Number(amount) || 0));
   const feeAmount = Math.round(numericAmount * (GLOW_FUNDING_RULES.withdrawalFeePercent / 100));
@@ -605,15 +680,27 @@ export const WithdrawModal: React.FC<{
 
           <div className="space-y-2">
             <h4 className="font-display font-bold text-xl text-[#0D3B73]">
-              {isFailed ? 'Withdrawal Not Completed' : 'Withdrawal Request Recorded'}
+              {isFailed ? 'Withdrawal Not Completed' : 'Automatic Payout Processing'}
             </h4>
             <p className="text-sm text-[#475569] leading-relaxed max-w-sm mx-auto">
-              Your net payout of{' '}
-              <span className="font-semibold text-[#15803D] tabular-nums">
-                {formatUGX(payoutNet)}
-              </span>{' '}
-              to <span className="font-medium text-[#0F172A]">{pendingTx.method}</span> is finalized
-              once verified.
+              {isFailed ? (
+                <>
+                  Your payout of{' '}
+                  <span className="font-semibold text-[#15803D] tabular-nums">
+                    {formatUGX(payoutNet)}
+                  </span>{' '}
+                  did not complete on mobile money and was returned to your wallet.
+                </>
+              ) : (
+                <>
+                  Your net payout of{' '}
+                  <span className="font-semibold text-[#15803D] tabular-nums">
+                    {formatUGX(payoutNet)}
+                  </span>{' '}
+                  to <span className="font-medium text-[#0F172A]">{pendingTx.method}</span> is
+                  confirming automatically on the network.
+                </>
+              )}
             </p>
           </div>
 
@@ -884,9 +971,21 @@ export const WithdrawModal: React.FC<{
           </div>
         )}
 
+        {bonded?.method === 'Bank Account' && (
+          <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C]">
+            Automatic payouts currently support MTN Mobile Money and Airtel Money accounts only.
+          </div>
+        )}
+
         <button
           type="submit"
-          disabled={loading || Boolean(user.withdrawRestricted) || !hasVip || !bonded}
+          disabled={
+            loading ||
+            Boolean(user.withdrawRestricted) ||
+            !hasVip ||
+            !bonded ||
+            bonded.method === 'Bank Account'
+          }
           className="w-full min-h-[54px] rounded-xl glow-green-gradient hover:brightness-105 text-white font-semibold text-base transition-all cursor-pointer disabled:opacity-50 shadow-[0_6px_16px_rgba(22,163,74,0.28)]"
         >
           {user.withdrawRestricted
@@ -895,9 +994,11 @@ export const WithdrawModal: React.FC<{
               ? 'VIP Plan Required to Activate Withdraw'
               : !bonded
                 ? 'Bond Withdraw Account in Mine First'
-                : loading
-                  ? 'Submitting Withdrawal...'
-                  : `Confirm Withdrawal (Receive ${formatUGX(netPayout)})`}
+                : bonded.method === 'Bank Account'
+                  ? 'Mobile Money Account Required for Auto Payout'
+                  : loading
+                    ? 'Sending Payout...'
+                    : `Withdraw Automatically (Receive ${formatUGX(netPayout)})`}
         </button>
       </form>
     </ModalContainer>

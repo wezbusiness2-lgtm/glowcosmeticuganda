@@ -64,6 +64,11 @@ export interface WalletTransaction {
   accountName?: string;
   bonusDeducted?: number;
   mainDeducted?: number;
+  gateway?: 'pesajet';
+  gatewayTxId?: string;
+  gatewayReference?: string;
+  gatewayStatus?: string;
+  refunded?: boolean;
 }
 
 export interface TeamMember {
@@ -196,5 +201,74 @@ export interface AdminChatThread {
   unreadCount: number;
   lastMessageAt: string | null;
   messages: ChatMessage[];
+}
+
+export interface AdminGatewayTransactionItem {
+  userId: string;
+  fullName: string;
+  phone: string;
+  id: string;
+  type: 'Deposit' | 'Withdrawal';
+  amount: number;
+  netAmount?: number;
+  fee?: number;
+  method: string;
+  reference: string;
+  status: WalletTransaction['status'];
+  createdAt: string;
+  note: string;
+  gateway?: 'pesajet';
+  gatewayTxId?: string;
+  gatewayReference?: string;
+  gatewayStatus?: string;
+}
+
+export interface AdminGatewayStatusResponse {
+  config: {
+    apiKeyConfigured: boolean;
+    webhookSecretConfigured: boolean;
+    baseUrl: string;
+  };
+  stats: {
+    pendingDeposits: number;
+    processingWithdrawals: number;
+    approvedDeposits: number;
+    completedWithdrawals: number;
+    failedOrExpired: number;
+  };
+  recentTransactions: AdminGatewayTransactionItem[];
+}
+
+export interface AdminGatewayLookupResult {
+  transactionId: string;
+  type: string;
+  status: string;
+  amount: number;
+  currency: string;
+  provider: string;
+  phoneNumber: string;
+  reference: string;
+  providerReference?: string;
+  failureReason?: string;
+  matchedUserName?: string;
+  matchedLocalStatus?: string;
+  reconciled: boolean;
+}
+
+export interface AdminGatewayScanResponse {
+  gateway: AdminGatewayStatusResponse;
+  overview: AdminOverviewResponse;
+  scanSummary: {
+    scannedCount: number;
+    updatedCount: number;
+    approvedDeposits: number;
+    completedWithdrawals: number;
+    failedOrExpired: number;
+    errorsCount: number;
+    connectionOk?: boolean;
+    connectionMessage?: string;
+    checkedAt: string;
+  };
+  lookupResult?: AdminGatewayLookupResult;
 }
 

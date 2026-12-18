@@ -1,5 +1,7 @@
 import type {
   AdminChatThread,
+  AdminGatewayScanResponse,
+  AdminGatewayStatusResponse,
   AdminOverviewResponse,
   ChatMessage,
   InvestorChatState,
@@ -86,6 +88,8 @@ export interface LoginPayload {
 
 export const glowApi = {
   getSession: () => apiRequest<UserDashboardState>('/api/auth/me'),
+  getDefaultReferralCode: () =>
+    apiRequest<{ defaultReferralCode: string }>('/api/auth/referral-default'),
   register: (payload: RegisterPayload) =>
     apiRequest<UserDashboardState & { token: string }>('/api/auth/register', {
       method: 'POST',
@@ -313,6 +317,13 @@ export const glowApi = {
           method: 'POST',
         }
       ),
+    getGatewayStatus: () =>
+      glowApi.admin.request<AdminGatewayStatusResponse>('/api/admin/gateway'),
+    scanGateway: (payload?: { transactionId?: string; testConnection?: boolean }) =>
+      glowApi.admin.request<AdminGatewayScanResponse>('/api/admin/gateway/scan', {
+        method: 'POST',
+        body: JSON.stringify(payload ?? {}),
+      }),
   },
 };
 

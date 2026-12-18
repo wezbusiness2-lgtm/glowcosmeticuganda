@@ -6,6 +6,10 @@ import { GLOW_FUNDING_RULES, GLOW_PRODUCT_PLANS, TEAM_BONUS_MILESTONES } from '.
 import type {
   ActiveProductPlan,
   AdminChatThread,
+  AdminGatewayLookupResult,
+  AdminGatewayScanResponse,
+  AdminGatewayStatusResponse,
+  AdminGatewayTransactionItem,
   AdminInvestorSummary,
   AdminOverviewResponse,
   ChatMessage,
@@ -17,6 +21,17 @@ import type {
   WalletTransaction,
   WithdrawPayoutMethod,
 } from '../src/types/glow';
+import {
+  checkPesaJetTransaction,
+  getPesaJetConfigSummary,
+  initiatePesaJetDeposit,
+  initiatePesaJetWithdrawal,
+  isPesaJetConfigured,
+  resolvePesaJetOutcome,
+  resolvePesaJetProvider,
+  testPesaJetConnection,
+  verifyPesaJetWebhook,
+} from './pesajet';
 
 export interface ChatSocketLike {
   readyState: number;
@@ -531,6 +546,114 @@ function expireAllStaleDeposits(): boolean {
   return changed;
 }
 
+function finalizeDepositApproved(
+  user: StoredUser,
+  tx: WalletTransaction,
+  opts?: {
+    gatewayTxId?: string;
+    gatewayReference?: string;
+    gatewayStatus?: string;
+  }
+): boolean {
+  if (tx.type !== 'Deposit') return false;
+  if (opts?.gatewayTxId) tx.gatewayTxId = opts.gatewayTxId;
+  if (opts?.gatewayReference) tx.gatewayReference = opts.gatewayReference;
+  if (opts?.gatewayStatus) tx.gatewayStatus = opts.gatewayStatus;
+  if (tx.status === 'Approved' || tx.status === 'Completed') {
+    return false;
+  }
+  user.withdrawableWallet += tx.amount;
+  tx.status = 'Approved';
+  tx.gateway = 'pesajet';
+  tx.gatewayStatus = opts?.gatewayStatus || 'COMPLETED';
+  tx.note = `Deposit approved via ${tx.method} (${tx.phoneNumber || 'Mobile Money'}) · Credited ${tx.amount.toLocaleString('en-US')} UGX`;
+  return true;
+}
+
+function finalizeDepositFailure(
+  tx: WalletTransaction,
+  status: 'Failed' | 'Expired',
+  reason?: string,
+  opts?: {
+    gatewayTxId?: string;
+    gatewayReference?: string;
+    gatewayStatus?: string;
+  }
+): boolean {
+  if (tx.type !== 'Deposit') return false;
+  if (opts?.gatewayTxId) tx.gatewayTxId = opts.gatewayTxId;
+  if (opts?.gatewayReference) tx.gatewayReference = opts.gatewayReference;
+  if (opts?.gatewayStatus) tx.gatewayStatus = opts.gatewayStatus;
+  if (tx.status !== 'Pending') {
+    return false;
+  }
+  tx.status = status;
+  tx.gatewayStatus = opts?.gatewayStatus || status.toUpperCase();
+  const cleanReason = reason?.trim();
+  tx.note =
+    status === 'Expired'
+      ? cleanReason || `Deposit request expired (${tx.phoneNumber || tx.method})`
+      : cleanReason || `Deposit failed via ${tx.method} (${tx.phoneNumber || 'Mobile Money'})`;
+  return true;
+}
+
+function finalizeWithdrawCompleted(
+  tx: WalletTransaction,
+  opts?: {
+    gatewayTxId?: string;
+    gatewayReference?: string;
+    gatewayStatus?: string;
+  }
+): boolean {
+  if (tx.type !== 'Withdrawal') return false;
+  if (opts?.gatewayTxId) tx.gatewayTxId = opts.gatewayTxId;
+  if (opts?.gatewayReference) tx.gatewayReference = opts.gatewayReference;
+  if (opts?.gatewayStatus) tx.gatewayStatus = opts.gatewayStatus;
+  if (tx.status !== 'Processing') {
+    return false;
+  }
+  tx.status = 'Completed';
+  tx.gateway = 'pesajet';
+  tx.gatewayStatus = opts?.gatewayStatus || 'COMPLETED';
+  const net = tx.netAmount ?? Math.abs(tx.amount);
+  tx.note = `Payout ${net.toLocaleString('en-US')} UGX completed via PesaJet (${tx.method})`;
+  return true;
+}
+
+function finalizeWithdrawFailed(
+  user: StoredUser,
+  tx: WalletTransaction,
+  reason?: string,
+  opts?: {
+    gatewayTxId?: string;
+    gatewayReference?: string;
+    gatewayStatus?: string;
+  }
+): boolean {
+  if (tx.type !== 'Withdrawal') return false;
+  if (opts?.gatewayTxId) tx.gatewayTxId = opts.gatewayTxId;
+  if (opts?.gatewayReference) tx.gatewayReference = opts.gatewayReference;
+  if (opts?.gatewayStatus) tx.gatewayStatus = opts.gatewayStatus;
+  if (tx.status !== 'Processing' || tx.refunded) {
+    return false;
+  }
+  const bonusRestore = typeof tx.bonusDeducted === 'number' ? tx.bonusDeducted : 0;
+  const mainRestore =
+    typeof tx.mainDeducted === 'number'
+      ? tx.mainDeducted
+      : Math.max(0, Math.abs(tx.amount) - bonusRestore);
+  user.bonusWallet += bonusRestore;
+  user.withdrawableWallet += mainRestore;
+  tx.refunded = true;
+  tx.status = 'Failed';
+  tx.gatewayStatus = opts?.gatewayStatus || 'FAILED';
+  const cleanReason = reason?.trim();
+  tx.note = cleanReason
+    ? `Withdrawal failed (${cleanReason}) · Funds returned to your wallet`
+    : 'Withdrawal failed on mobile money network · Funds returned to your wallet';
+  return true;
+}
+
 function settleAutomaticDailyIncomeForUser(user: StoredUser): boolean {
   if (user.banned) return false;
   const plans = store.activePlans[user.id] || [];
@@ -895,6 +1018,65 @@ function buildAdminOverview(): AdminOverviewResponse {
       team: store.team[ADMIN_ACCOUNT_ID] || [],
       transactions: (store.transactions[ADMIN_ACCOUNT_ID] || []).slice(0, 60),
     },
+  };
+}
+
+function buildAdminGatewayStatus(): AdminGatewayStatusResponse {
+  const items: AdminGatewayTransactionItem[] = [];
+  let pendingDeposits = 0;
+  let processingWithdrawals = 0;
+  let approvedDeposits = 0;
+  let completedWithdrawals = 0;
+  let failedOrExpired = 0;
+
+  for (const u of store.users) {
+    const list = store.transactions[u.id] || [];
+    for (const tx of list) {
+      if (tx.type !== 'Deposit' && tx.type !== 'Withdrawal') continue;
+      if (tx.type === 'Deposit') {
+        if (tx.status === 'Pending') pendingDeposits += 1;
+        else if (tx.status === 'Approved' || tx.status === 'Completed') approvedDeposits += 1;
+        else if (tx.status === 'Failed' || tx.status === 'Expired') failedOrExpired += 1;
+      } else {
+        if (tx.status === 'Processing' || tx.status === 'Pending') processingWithdrawals += 1;
+        else if (tx.status === 'Completed' || tx.status === 'Approved') completedWithdrawals += 1;
+        else if (tx.status === 'Failed' || tx.status === 'Expired') failedOrExpired += 1;
+      }
+
+      items.push({
+        userId: u.id,
+        fullName: u.fullName,
+        phone: `${u.countryCode} ${u.phone}`,
+        id: tx.id,
+        type: tx.type,
+        amount: tx.amount,
+        netAmount: tx.netAmount,
+        fee: tx.fee,
+        method: tx.method,
+        reference: tx.reference,
+        status: tx.status,
+        createdAt: tx.createdAt,
+        note: tx.note,
+        gateway: tx.gateway,
+        gatewayTxId: tx.gatewayTxId,
+        gatewayReference: tx.gatewayReference,
+        gatewayStatus: tx.gatewayStatus,
+      });
+    }
+  }
+
+  items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  return {
+    config: getPesaJetConfigSummary(),
+    stats: {
+      pendingDeposits,
+      processingWithdrawals,
+      approvedDeposits,
+      completedWithdrawals,
+      failedOrExpired,
+    },
+    recentTransactions: items.slice(0, 60),
   };
 }
 
@@ -1356,6 +1538,12 @@ export function createApiApp(options?: {
         return;
       }
 
+      if (method === 'GET' && pathname === '/api/auth/referral-default') {
+        const adminAcc = ensureAdminAccount(store);
+        sendJson(res, 200, { defaultReferralCode: adminAcc.referralCode });
+        return;
+      }
+
       // Daily Check-in Bonus
       if (method === 'POST' && pathname === '/api/checkin') {
         const user = authenticateInvestor(req, res);
@@ -1471,10 +1659,17 @@ export function createApiApp(options?: {
         return;
       }
 
-      // Deposit
+      // Deposit (Automatic via PesaJet Collection)
       if (method === 'POST' && pathname === '/api/wallet/deposit') {
         const user = authenticateInvestor(req, res);
         if (!user) return;
+        if (!isPesaJetConfigured()) {
+          sendJson(res, 503, {
+            error:
+              'PesaJet automatic deposit gateway is not configured yet. Add PESAJET_API_KEY in Settings -> Secrets.',
+          });
+          return;
+        }
         const { amount, method: payMethod, phoneNumber, username, fullName, accountRef } = body;
         const numAmount = Number(amount);
         if (
@@ -1503,7 +1698,7 @@ export function createApiApp(options?: {
 
         let resolvedMethod: 'MTN MoMo' | 'Airtel Money' =
           payMethod === 'Airtel Money' ? 'Airtel Money' : 'MTN MoMo';
-        if (/^0(77|78|76|39)/.test(normalizedLocal)) {
+        if (/^0(77|78|76|79|39)/.test(normalizedLocal)) {
           resolvedMethod = 'MTN MoMo';
         } else if (/^0(70|75|74|20)/.test(normalizedLocal)) {
           resolvedMethod = 'Airtel Money';
@@ -1524,8 +1719,38 @@ export function createApiApp(options?: {
         const chargedAmount = rounded + fee;
         const nowMs = Date.now();
         const createdAtIso = new Date(nowMs).toISOString();
-        const expiresAtIso = new Date(nowMs + DEPOSIT_EXPIRY_MS).toISOString();
+        const defaultExpiresAtIso = new Date(nowMs + DEPOSIT_EXPIRY_MS).toISOString();
         const txId = `tx_${crypto.randomBytes(5).toString('hex')}`;
+        const reference = generateReference('DEP');
+
+        let gatewayTx;
+        try {
+          gatewayTx = await initiatePesaJetDeposit({
+            amount: chargedAmount,
+            phoneNumber: normalizedLocal,
+            method: resolvedMethod,
+            reference,
+            username: cleanName,
+            idempotencyKey: txId,
+          });
+        } catch (gatewayErr) {
+          sendJson(res, 502, {
+            error:
+              gatewayErr instanceof Error
+                ? gatewayErr.message
+                : 'Unable to reach PesaJet mobile money gateway.',
+          });
+          return;
+        }
+
+        const initialOutcome = resolvePesaJetOutcome({ status: gatewayTx.status });
+        if (initialOutcome === 'FAILED' || initialOutcome === 'EXPIRED') {
+          sendJson(res, 400, {
+            error: gatewayTx.failureReason || 'PesaJet could not initiate the deposit prompt.',
+          });
+          return;
+        }
+
         const tx: WalletTransaction = {
           id: txId,
           type: 'Deposit',
@@ -1534,24 +1759,45 @@ export function createApiApp(options?: {
           chargedAmount,
           walletAffected: 'Withdrawable Wallet',
           method: resolvedMethod,
-          reference: generateReference('DEP'),
+          reference,
           status: 'Pending',
           createdAt: createdAtIso,
-          expiresAt: expiresAtIso,
-          note: `Deposit request via ${resolvedMethod} on ${normalizedLocal} (${cleanName}) · Awaiting verification · Expires in 5 mins`,
+          expiresAt: gatewayTx.expiresAt || defaultExpiresAtIso,
+          note: `PesaJet ${resolvedMethod} prompt sent to ${normalizedLocal} (${cleanName}) · Enter PIN on your phone`,
           phoneNumber: normalizedLocal,
           accountName: cleanName,
+          gateway: 'pesajet',
+          gatewayTxId: gatewayTx.transactionId,
+          gatewayReference: gatewayTx.providerReference,
+          gatewayStatus: gatewayTx.status,
         };
 
         store.transactions[user.id] = store.transactions[user.id] || [];
         store.transactions[user.id].unshift(tx);
+
+        if (initialOutcome === 'COMPLETED') {
+          finalizeDepositApproved(user, tx, {
+            gatewayTxId: gatewayTx.transactionId,
+            gatewayReference: gatewayTx.providerReference,
+            gatewayStatus: gatewayTx.status,
+          });
+          saveStore(store);
+          sendJson(res, 200, {
+            ...buildDashboard(user),
+            pendingRequestId: txId,
+            confirmed: true,
+            statusMessage: 'Deposit confirmed automatically via PesaJet and credited to your wallet.',
+          });
+          return;
+        }
 
         saveStore(store);
         sendJson(res, 200, {
           ...buildDashboard(user),
           pendingRequestId: txId,
           confirmed: false,
-          statusMessage: 'Deposit request submitted and awaiting verification.',
+          statusMessage:
+            'Mobile money prompt sent to your phone via PesaJet. Enter your PIN to confirm.',
         });
         return;
       }
@@ -1561,9 +1807,6 @@ export function createApiApp(options?: {
       if (depositCheckMatch) {
         const user = authenticateInvestor(req, res);
         if (!user) return;
-        if (expireStaleDepositsForUser(user.id)) {
-          saveStore(store);
-        }
         const txId = decodeURIComponent(depositCheckMatch[1]);
         const list = store.transactions[user.id] || [];
         const tx = list.find((item) => item.id === txId && item.type === 'Deposit');
@@ -1572,11 +1815,49 @@ export function createApiApp(options?: {
           return;
         }
 
+        if (tx.status === 'Pending' && tx.gatewayTxId && isPesaJetConfigured()) {
+          try {
+            const remote = await checkPesaJetTransaction(tx.gatewayTxId);
+            const outcome = resolvePesaJetOutcome({ status: remote.status });
+            if (outcome === 'COMPLETED') {
+              finalizeDepositApproved(user, tx, {
+                gatewayTxId: remote.transactionId,
+                gatewayReference: remote.providerReference,
+                gatewayStatus: remote.status,
+              });
+              saveStore(store);
+            } else if (outcome === 'FAILED') {
+              finalizeDepositFailure(tx, 'Failed', remote.failureReason, {
+                gatewayTxId: remote.transactionId,
+                gatewayReference: remote.providerReference,
+                gatewayStatus: remote.status,
+              });
+              saveStore(store);
+            } else if (outcome === 'EXPIRED') {
+              finalizeDepositFailure(tx, 'Expired', remote.failureReason, {
+                gatewayTxId: remote.transactionId,
+                gatewayReference: remote.providerReference,
+                gatewayStatus: remote.status,
+              });
+              saveStore(store);
+            } else if (remote.status && remote.status !== tx.gatewayStatus) {
+              tx.gatewayStatus = remote.status;
+              saveStore(store);
+            }
+          } catch (checkErr) {
+            console.error('PesaJet deposit status check warning:', checkErr);
+          }
+        }
+
+        if (expireStaleDepositsForUser(user.id)) {
+          saveStore(store);
+        }
+
         if (tx.status === 'Approved' || tx.status === 'Completed') {
           sendJson(res, 200, {
             ...buildDashboard(user),
             confirmed: true,
-            statusMessage: 'Deposit confirmed and credited to your wallet.',
+            statusMessage: 'Deposit confirmed via PesaJet and credited to your wallet.',
           });
           return;
         }
@@ -1586,7 +1867,7 @@ export function createApiApp(options?: {
             ...buildDashboard(user),
             confirmed: false,
             statusMessage:
-              'This deposit request expired after 5 minutes without approval. Please start a new deposit.',
+              'This deposit prompt expired before approval. Please start a new deposit.',
           });
           return;
         }
@@ -1595,7 +1876,7 @@ export function createApiApp(options?: {
           sendJson(res, 200, {
             ...buildDashboard(user),
             confirmed: false,
-            statusMessage: 'This deposit request could not be completed.',
+            statusMessage: tx.note || 'This deposit request could not be completed.',
           });
           return;
         }
@@ -1603,15 +1884,22 @@ export function createApiApp(options?: {
         sendJson(res, 200, {
           ...buildDashboard(user),
           confirmed: false,
-          statusMessage: 'Deposit request is still awaiting verification.',
+          statusMessage: 'Waiting for you to approve the PesaJet mobile money prompt on your phone.',
         });
         return;
       }
 
-      // Withdraw
+      // Withdraw (Automatic via PesaJet Disbursement)
       if (method === 'POST' && pathname === '/api/wallet/withdraw') {
         const user = authenticateInvestor(req, res);
         if (!user) return;
+        if (!isPesaJetConfigured()) {
+          sendJson(res, 503, {
+            error:
+              'PesaJet automatic withdrawal gateway is not configured yet. Add PESAJET_API_KEY in Settings -> Secrets.',
+          });
+          return;
+        }
         if (user.withdrawRestricted) {
           sendJson(res, 403, {
             error: 'Withdrawals are currently restricted on your account. Please contact GLOW UGANDA Support Desk.',
@@ -1667,10 +1955,21 @@ export function createApiApp(options?: {
         }
 
         const bondedMethod = user.boundWithdrawAccount.method;
-        const bondedDestination = `${user.boundWithdrawAccount.accountNumber} (${user.boundWithdrawAccount.accountName})`;
+        const bondedNumber = user.boundWithdrawAccount.accountNumber;
+        const bondedName = user.boundWithdrawAccount.accountName;
+        const bondedDestination = `${bondedNumber} (${bondedName})`;
         if (typeof payMethod === 'string' && payMethod !== bondedMethod) {
           sendJson(res, 400, {
             error: 'Withdrawal channel must match your bonded account in Mine.',
+          });
+          return;
+        }
+
+        const provider = resolvePesaJetProvider(bondedMethod, bondedNumber);
+        if (!provider) {
+          sendJson(res, 400, {
+            error:
+              'Automatic PesaJet payouts support MTN Mobile Money and Airtel Money accounts only.',
           });
           return;
         }
@@ -1691,6 +1990,43 @@ export function createApiApp(options?: {
               : 'Withdrawable Wallet';
 
         const txId = `tx_${crypto.randomBytes(5).toString('hex')}`;
+        const reference = generateReference('WDR');
+
+        let payoutTx;
+        try {
+          payoutTx = await initiatePesaJetWithdrawal({
+            amount: netAmount,
+            phoneNumber: bondedNumber,
+            method: bondedMethod,
+            reference,
+            accountName: bondedName,
+            idempotencyKey: txId,
+          });
+        } catch (payoutErr) {
+          // Restore held funds immediately if PesaJet rejects payout creation
+          user.bonusWallet += bonusDeducted;
+          user.withdrawableWallet += mainDeducted;
+          sendJson(res, 502, {
+            error:
+              payoutErr instanceof Error
+                ? payoutErr.message
+                : 'Unable to initiate PesaJet automatic payout. No funds were deducted.',
+          });
+          return;
+        }
+
+        const initialOutcome = resolvePesaJetOutcome({ status: payoutTx.status });
+        if (initialOutcome === 'FAILED' || initialOutcome === 'EXPIRED') {
+          user.bonusWallet += bonusDeducted;
+          user.withdrawableWallet += mainDeducted;
+          sendJson(res, 400, {
+            error:
+              payoutTx.failureReason ||
+              'PesaJet could not process the payout. No funds were deducted.',
+          });
+          return;
+        }
+
         const tx: WalletTransaction = {
           id: txId,
           type: 'Withdrawal',
@@ -1699,23 +2035,45 @@ export function createApiApp(options?: {
           netAmount,
           walletAffected: walletLabel,
           method: bondedMethod,
-          reference: generateReference('WDR'),
+          reference,
           status: 'Processing',
           createdAt: new Date().toISOString(),
-          note: `Exact payout ${netAmount.toLocaleString('en-US')} UGX to ${bondedDestination} (15% fee ${fee.toLocaleString('en-US')} UGX) · Awaiting processing`,
+          note: `Automatic payout ${netAmount.toLocaleString('en-US')} UGX to ${bondedDestination} (15% fee ${fee.toLocaleString('en-US')} UGX) via PesaJet`,
           bonusDeducted,
           mainDeducted,
+          gateway: 'pesajet',
+          gatewayTxId: payoutTx.transactionId,
+          gatewayReference: payoutTx.providerReference,
+          gatewayStatus: payoutTx.status,
+          refunded: false,
         };
 
         store.transactions[user.id] = store.transactions[user.id] || [];
         store.transactions[user.id].unshift(tx);
+
+        if (initialOutcome === 'COMPLETED') {
+          finalizeWithdrawCompleted(tx, {
+            gatewayTxId: payoutTx.transactionId,
+            gatewayReference: payoutTx.providerReference,
+            gatewayStatus: payoutTx.status,
+          });
+          saveStore(store);
+          sendJson(res, 200, {
+            ...buildDashboard(user),
+            pendingRequestId: txId,
+            confirmed: true,
+            statusMessage: 'Withdrawal sent automatically via PesaJet to your mobile money account.',
+          });
+          return;
+        }
 
         saveStore(store);
         sendJson(res, 200, {
           ...buildDashboard(user),
           pendingRequestId: txId,
           confirmed: false,
-          statusMessage: 'Withdrawal request submitted and awaiting processing.',
+          statusMessage:
+            'Automatic PesaJet payout initiated and awaiting mobile money confirmation.',
         });
         return;
       }
@@ -1733,11 +2091,38 @@ export function createApiApp(options?: {
           return;
         }
 
+        if (tx.status === 'Processing' && tx.gatewayTxId && isPesaJetConfigured()) {
+          try {
+            const remote = await checkPesaJetTransaction(tx.gatewayTxId);
+            const outcome = resolvePesaJetOutcome({ status: remote.status });
+            if (outcome === 'COMPLETED') {
+              finalizeWithdrawCompleted(tx, {
+                gatewayTxId: remote.transactionId,
+                gatewayReference: remote.providerReference,
+                gatewayStatus: remote.status,
+              });
+              saveStore(store);
+            } else if (outcome === 'FAILED' || outcome === 'EXPIRED') {
+              finalizeWithdrawFailed(user, tx, remote.failureReason, {
+                gatewayTxId: remote.transactionId,
+                gatewayReference: remote.providerReference,
+                gatewayStatus: remote.status,
+              });
+              saveStore(store);
+            } else if (remote.status && remote.status !== tx.gatewayStatus) {
+              tx.gatewayStatus = remote.status;
+              saveStore(store);
+            }
+          } catch (checkErr) {
+            console.error('PesaJet withdrawal status check warning:', checkErr);
+          }
+        }
+
         if (tx.status === 'Completed' || tx.status === 'Approved') {
           sendJson(res, 200, {
             ...buildDashboard(user),
             confirmed: true,
-            statusMessage: 'Withdrawal confirmed and completed.',
+            statusMessage: 'Withdrawal confirmed and completed via PesaJet.',
           });
           return;
         }
@@ -1754,8 +2139,120 @@ export function createApiApp(options?: {
         sendJson(res, 200, {
           ...buildDashboard(user),
           confirmed: false,
-          statusMessage: 'Withdrawal request is still awaiting processing.',
+          statusMessage: 'Automatic payout is still processing on mobile money network.',
         });
+        return;
+      }
+
+      // Signed PesaJet Webhook Receiver (single URL or separate deposit/withdraw aliases)
+      if (
+        method === 'POST' &&
+        (pathname === '/api/payments/pesajet/webhook' ||
+          pathname === '/api/payments/pesajet/deposit/webhook' ||
+          pathname === '/api/payments/pesajet/withdraw/webhook')
+      ) {
+        const verification = verifyPesaJetWebhook(
+          rawBody,
+          body,
+          req.headers['x-webhook-signature']
+        );
+        if (!verification.configured) {
+          sendJson(res, 503, { error: 'PesaJet webhook signing secret is not configured.' });
+          return;
+        }
+        if (!verification.valid) {
+          sendJson(res, 401, { error: 'Invalid webhook signature.' });
+          return;
+        }
+
+        const eventName = typeof body.event === 'string' ? body.event : '';
+        if (eventName === 'ping') {
+          sendJson(res, 200, { received: true, event: 'ping' });
+          return;
+        }
+
+        const webhookCurrency = typeof body.currency === 'string' ? body.currency.toUpperCase() : '';
+        if (webhookCurrency && webhookCurrency !== 'UGX') {
+          sendJson(res, 400, { error: 'Unsupported currency.' });
+          return;
+        }
+
+        const gatewayTxId =
+          typeof body.transactionId === 'string' ? body.transactionId.trim() : '';
+        const reference = typeof body.reference === 'string' ? body.reference.trim() : '';
+        const providerRef =
+          typeof body.providerReference === 'string' ? body.providerReference.trim() : undefined;
+        const failureReason =
+          typeof body.failureReason === 'string' ? body.failureReason.trim() : undefined;
+        const statusText = typeof body.status === 'string' ? body.status : undefined;
+
+        let matchedUser: StoredUser | undefined;
+        let matchedTx: WalletTransaction | undefined;
+
+        for (const candidateUser of store.users) {
+          const list = store.transactions[candidateUser.id] || [];
+          const found = list.find(
+            (item) =>
+              (item.type === 'Deposit' || item.type === 'Withdrawal') &&
+              ((gatewayTxId && item.gatewayTxId === gatewayTxId) ||
+                (reference && item.reference === reference))
+          );
+          if (found) {
+            matchedUser = candidateUser;
+            matchedTx = found;
+            break;
+          }
+        }
+
+        if (!matchedUser || !matchedTx) {
+          sendJson(res, 200, { received: true, ignored: true });
+          return;
+        }
+
+        const outcome = resolvePesaJetOutcome({ event: eventName, status: statusText });
+        let changed = false;
+
+        if (matchedTx.type === 'Deposit') {
+          if (outcome === 'COMPLETED') {
+            changed = finalizeDepositApproved(matchedUser, matchedTx, {
+              gatewayTxId: gatewayTxId || undefined,
+              gatewayReference: providerRef,
+              gatewayStatus: statusText || 'COMPLETED',
+            });
+          } else if (outcome === 'FAILED') {
+            changed = finalizeDepositFailure(matchedTx, 'Failed', failureReason, {
+              gatewayTxId: gatewayTxId || undefined,
+              gatewayReference: providerRef,
+              gatewayStatus: statusText || 'FAILED',
+            });
+          } else if (outcome === 'EXPIRED') {
+            changed = finalizeDepositFailure(matchedTx, 'Expired', failureReason, {
+              gatewayTxId: gatewayTxId || undefined,
+              gatewayReference: providerRef,
+              gatewayStatus: statusText || 'EXPIRED',
+            });
+          }
+        } else if (matchedTx.type === 'Withdrawal') {
+          if (outcome === 'COMPLETED') {
+            changed = finalizeWithdrawCompleted(matchedTx, {
+              gatewayTxId: gatewayTxId || undefined,
+              gatewayReference: providerRef,
+              gatewayStatus: statusText || 'COMPLETED',
+            });
+          } else if (outcome === 'FAILED' || outcome === 'EXPIRED') {
+            changed = finalizeWithdrawFailed(matchedUser, matchedTx, failureReason, {
+              gatewayTxId: gatewayTxId || undefined,
+              gatewayReference: providerRef,
+              gatewayStatus: statusText || outcome,
+            });
+          }
+        }
+
+        if (changed) {
+          saveStore(store);
+        }
+
+        sendJson(res, 200, { received: true, status: matchedTx.status });
         return;
       }
 
@@ -1980,6 +2477,248 @@ export function createApiApp(options?: {
       if (method === 'GET' && pathname === '/api/admin/overview') {
         if (!authenticateAdmin(req, res)) return;
         sendJson(res, 200, buildAdminOverview());
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/admin/gateway') {
+        if (!authenticateAdmin(req, res)) return;
+        if (expireAllStaleDeposits()) {
+          saveStore(store);
+        }
+        sendJson(res, 200, buildAdminGatewayStatus());
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/admin/gateway/scan') {
+        if (!authenticateAdmin(req, res)) return;
+        const lookupId =
+          typeof body.transactionId === 'string' && body.transactionId.trim()
+            ? body.transactionId.trim()
+            : '';
+        const shouldTestConnection = body.testConnection === true;
+
+        let scannedCount = 0;
+        let updatedCount = 0;
+        let approvedDeposits = 0;
+        let completedWithdrawals = 0;
+        let failedOrExpired = 0;
+        let errorsCount = 0;
+        let connectionOk: boolean | undefined;
+        let connectionMessage: string | undefined;
+        let lookupResult: AdminGatewayLookupResult | undefined;
+
+        if (lookupId) {
+          if (!isPesaJetConfigured()) {
+            sendJson(res, 503, {
+              error: 'PESAJET_API_KEY is not configured in Settings -> Secrets.',
+            });
+            return;
+          }
+          try {
+            const remote = await checkPesaJetTransaction(lookupId);
+            scannedCount = 1;
+            const outcome = resolvePesaJetOutcome({ status: remote.status });
+
+            let matchedUser: StoredUser | undefined;
+            let matchedTx: WalletTransaction | undefined;
+            for (const candidate of store.users) {
+              const list = store.transactions[candidate.id] || [];
+              const found = list.find(
+                (item) =>
+                  (item.type === 'Deposit' || item.type === 'Withdrawal') &&
+                  (item.gatewayTxId === remote.transactionId ||
+                    item.gatewayTxId === lookupId ||
+                    (remote.reference && item.reference === remote.reference))
+              );
+              if (found) {
+                matchedUser = candidate;
+                matchedTx = found;
+                break;
+              }
+            }
+
+            let reconciled = false;
+            if (matchedUser && matchedTx) {
+              if (matchedTx.type === 'Deposit') {
+                if (outcome === 'COMPLETED') {
+                  reconciled = finalizeDepositApproved(matchedUser, matchedTx, {
+                    gatewayTxId: remote.transactionId,
+                    gatewayReference: remote.providerReference,
+                    gatewayStatus: remote.status,
+                  });
+                  if (reconciled) approvedDeposits += 1;
+                } else if (outcome === 'FAILED') {
+                  reconciled = finalizeDepositFailure(matchedTx, 'Failed', remote.failureReason, {
+                    gatewayTxId: remote.transactionId,
+                    gatewayReference: remote.providerReference,
+                    gatewayStatus: remote.status,
+                  });
+                  if (reconciled) failedOrExpired += 1;
+                } else if (outcome === 'EXPIRED') {
+                  reconciled = finalizeDepositFailure(matchedTx, 'Expired', remote.failureReason, {
+                    gatewayTxId: remote.transactionId,
+                    gatewayReference: remote.providerReference,
+                    gatewayStatus: remote.status,
+                  });
+                  if (reconciled) failedOrExpired += 1;
+                }
+              } else if (matchedTx.type === 'Withdrawal') {
+                if (outcome === 'COMPLETED') {
+                  reconciled = finalizeWithdrawCompleted(matchedTx, {
+                    gatewayTxId: remote.transactionId,
+                    gatewayReference: remote.providerReference,
+                    gatewayStatus: remote.status,
+                  });
+                  if (reconciled) completedWithdrawals += 1;
+                } else if (outcome === 'FAILED' || outcome === 'EXPIRED') {
+                  reconciled = finalizeWithdrawFailed(matchedUser, matchedTx, remote.failureReason, {
+                    gatewayTxId: remote.transactionId,
+                    gatewayReference: remote.providerReference,
+                    gatewayStatus: remote.status,
+                  });
+                  if (reconciled) failedOrExpired += 1;
+                }
+              }
+              if (reconciled) {
+                updatedCount = 1;
+                saveStore(store);
+              }
+            }
+
+            lookupResult = {
+              transactionId: remote.transactionId,
+              type: remote.type,
+              status: remote.status,
+              amount: remote.amount,
+              currency: remote.currency,
+              provider: remote.provider,
+              phoneNumber: remote.phoneNumber,
+              reference: remote.reference,
+              providerReference: remote.providerReference,
+              failureReason: remote.failureReason,
+              matchedUserName: matchedUser?.fullName,
+              matchedLocalStatus: matchedTx?.status,
+              reconciled,
+            };
+          } catch (lookupErr) {
+            sendJson(res, 400, {
+              error:
+                lookupErr instanceof Error
+                  ? lookupErr.message
+                  : 'Unable to look up transaction ID on PesaJet.',
+            });
+            return;
+          }
+        } else {
+          if (shouldTestConnection || isPesaJetConfigured()) {
+            const conn = await testPesaJetConnection();
+            connectionOk = conn.ok;
+            connectionMessage = conn.message;
+          }
+
+          if (isPesaJetConfigured()) {
+            const targets: Array<{ user: StoredUser; tx: WalletTransaction }> = [];
+            for (const u of store.users) {
+              const list = store.transactions[u.id] || [];
+              for (const tx of list) {
+                if (
+                  ((tx.type === 'Deposit' && tx.status === 'Pending') ||
+                    (tx.type === 'Withdrawal' && tx.status === 'Processing')) &&
+                  tx.gatewayTxId
+                ) {
+                  targets.push({ user: u, tx });
+                }
+              }
+            }
+            targets.sort(
+              (a, b) => new Date(b.tx.createdAt).getTime() - new Date(a.tx.createdAt).getTime()
+            );
+
+            for (const { user: targetUser, tx: targetTx } of targets.slice(0, 40)) {
+              if (!targetTx.gatewayTxId) continue;
+              scannedCount += 1;
+              try {
+                const remote = await checkPesaJetTransaction(targetTx.gatewayTxId);
+                const outcome = resolvePesaJetOutcome({ status: remote.status });
+                let reconciled = false;
+
+                if (targetTx.type === 'Deposit') {
+                  if (outcome === 'COMPLETED') {
+                    reconciled = finalizeDepositApproved(targetUser, targetTx, {
+                      gatewayTxId: remote.transactionId,
+                      gatewayReference: remote.providerReference,
+                      gatewayStatus: remote.status,
+                    });
+                    if (reconciled) approvedDeposits += 1;
+                  } else if (outcome === 'FAILED') {
+                    reconciled = finalizeDepositFailure(targetTx, 'Failed', remote.failureReason, {
+                      gatewayTxId: remote.transactionId,
+                      gatewayReference: remote.providerReference,
+                      gatewayStatus: remote.status,
+                    });
+                    if (reconciled) failedOrExpired += 1;
+                  } else if (outcome === 'EXPIRED') {
+                    reconciled = finalizeDepositFailure(targetTx, 'Expired', remote.failureReason, {
+                      gatewayTxId: remote.transactionId,
+                      gatewayReference: remote.providerReference,
+                      gatewayStatus: remote.status,
+                    });
+                    if (reconciled) failedOrExpired += 1;
+                  }
+                } else if (targetTx.type === 'Withdrawal') {
+                  if (outcome === 'COMPLETED') {
+                    reconciled = finalizeWithdrawCompleted(targetTx, {
+                      gatewayTxId: remote.transactionId,
+                      gatewayReference: remote.providerReference,
+                      gatewayStatus: remote.status,
+                    });
+                    if (reconciled) completedWithdrawals += 1;
+                  } else if (outcome === 'FAILED' || outcome === 'EXPIRED') {
+                    reconciled = finalizeWithdrawFailed(
+                      targetUser,
+                      targetTx,
+                      remote.failureReason,
+                      {
+                        gatewayTxId: remote.transactionId,
+                        gatewayReference: remote.providerReference,
+                        gatewayStatus: remote.status,
+                      }
+                    );
+                    if (reconciled) failedOrExpired += 1;
+                  }
+                }
+
+                if (reconciled) {
+                  updatedCount += 1;
+                }
+              } catch {
+                errorsCount += 1;
+              }
+            }
+          }
+
+          if (expireAllStaleDeposits() || updatedCount > 0) {
+            saveStore(store);
+          }
+        }
+
+        const responsePayload: AdminGatewayScanResponse = {
+          gateway: buildAdminGatewayStatus(),
+          overview: buildAdminOverview(),
+          scanSummary: {
+            scannedCount,
+            updatedCount,
+            approvedDeposits,
+            completedWithdrawals,
+            failedOrExpired,
+            errorsCount,
+            connectionOk,
+            connectionMessage,
+            checkedAt: new Date().toISOString(),
+          },
+          lookupResult,
+        };
+        sendJson(res, 200, responsePayload);
         return;
       }
 

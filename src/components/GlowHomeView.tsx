@@ -597,7 +597,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
         <div className="p-4">
           <p className="text-xs font-normal text-[#64748B]">Minimum Deposit</p>
           <p className="mt-1 font-display text-base sm:text-lg font-bold text-[#0D3B73] tabular-nums">
-            15,000 UGX
+            {GLOW_FUNDING_RULES.minDeposit.toLocaleString('en-US')} UGX
           </p>
         </div>
         <div className="p-4">

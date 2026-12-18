@@ -16,7 +16,7 @@ export const COUNTRY_CODES = [
 export const GLOW_FUNDING_RULES = {
   welcomeBonus: 3000,
   dailyCheckInBonus: 200,
-  minDeposit: 15000,
+  minDeposit: 10000,
   depositFeePercent: 3,
   minWithdrawal: 3000,
   withdrawalFeePercent: 15,

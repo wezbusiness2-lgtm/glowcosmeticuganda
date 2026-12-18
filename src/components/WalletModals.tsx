@@ -93,7 +93,7 @@ export const DepositModal: React.FC<{
   onStatusSync,
 }) => {
   const initialLocalPhone = toLocalPhone(user.phone);
-  const [amount, setAmount] = useState('20000');
+  const [amount, setAmount] = useState(String(GLOW_FUNDING_RULES.minDeposit));
   const [method, setMethod] = useState<'MTN MoMo' | 'Airtel Money'>(
     detectUgandaNetwork(initialLocalPhone) || 'MTN MoMo'
   );
@@ -173,7 +173,7 @@ export const DepositModal: React.FC<{
       });
   }, [pendingTx, nowMs, onConfirmed, onClose, onStatusSync]);
 
-  const presets = [15000, 20000, 50000, 100000, 200000, 500000];
+  const presets = [10000, 20000, 50000, 100000, 200000, 500000];
   const numericDeposit = Math.max(0, Math.round(Number(amount) || 0));
 
   const handlePhoneChange = (value: string) => {
@@ -410,7 +410,7 @@ export const DepositModal: React.FC<{
 
         <div className="rounded-2xl bg-[#F0F7FF] border border-[#D6E4F0] p-5 space-y-3">
           <label htmlFor="deposit-amount" className="block text-sm font-semibold text-[#0F172A]">
-            Payment amount (UGX · Min 15,000)
+            Payment amount (UGX · Min {GLOW_FUNDING_RULES.minDeposit.toLocaleString('en-US')})
           </label>
           <input
             id="deposit-amount"

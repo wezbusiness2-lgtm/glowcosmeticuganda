@@ -33,7 +33,7 @@ interface ProfileViewProps {
 const FAQS = [
   {
     q: 'What are GLOW UGANDA’s Welcome Bonus & Daily Check-in Rules?',
-    a: 'New registration awards 3,000 UGX and Daily Check-in awards 200 UGX once a day (resetting every 24 hours). Welcome bonus and daily check-in credits cannot buy VIP plans or generate referral bonuses, and unlock for withdrawal after you complete a successful deposit (min 15,000 UGX) and have a VIP product plan.',
+    a: 'New registration awards 3,000 UGX and Daily Check-in awards 200 UGX once a day (resetting every 24 hours). Welcome bonus and daily check-in credits cannot buy VIP plans or generate referral bonuses, and unlock for withdrawal after you complete a successful deposit (min 10,000 UGX) and have a VIP product plan.',
   },
   {
     q: 'How does daily product income reflect and how do withdrawals work?',

@@ -229,7 +229,7 @@ export async function testPesaJetConnection(): Promise<{
   const client = createPesaJetClient();
   try {
     await client.payments.preview({
-      amount: 15000,
+      amount: 10000,
       provider: 'mtn',
       type: 'COLLECTION',
     });

@@ -8,6 +8,7 @@ import type {
   UserDashboardState,
   WalletTransaction,
 } from '../types/glow';
+import { UgandaFlag } from './UgandaFlag';
 
 interface ModalContainerProps {
   title: string;
@@ -430,15 +431,21 @@ export const DepositModal: React.FC<{
           <label htmlFor="deposit-phone" className="block text-sm font-semibold text-[#0F172A] mb-1.5">
             Mobile money number
           </label>
-          <input
-            id="deposit-phone"
-            type="tel"
-            required
-            value={phoneNumber}
-            onChange={(e) => handlePhoneChange(e.target.value)}
-            placeholder="07XXXXXXXX"
-            className="w-full h-13 px-4 rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] text-base tabular-nums text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none focus:border-[#2589F5]"
-          />
+          <div className="flex items-stretch rounded-xl bg-[#F8FBFF] border border-[#CBD5E1] focus-within:border-[#2589F5] overflow-hidden transition-colors">
+            <div className="h-13 px-3.5 bg-[#E8F2FF] border-r border-[#D6E4F0] flex items-center gap-2 shrink-0">
+              <UgandaFlag className="w-5 h-3.5" />
+              <span className="text-sm font-semibold text-[#0D3B73] tabular-nums">+256</span>
+            </div>
+            <input
+              id="deposit-phone"
+              type="tel"
+              required
+              value={phoneNumber}
+              onChange={(e) => handlePhoneChange(e.target.value)}
+              placeholder="07XXXXXXXX"
+              className="flex-1 min-w-0 h-13 px-3.5 bg-transparent text-base tabular-nums text-[#0F172A] placeholder:text-[#7A869A] focus:outline-none"
+            />
+          </div>
           <p className="mt-1.5 text-xs text-[#64748B]">
             GLOW UGANDA detects MTN MoMo or Airtel Money automatically from your phone number.
           </p>

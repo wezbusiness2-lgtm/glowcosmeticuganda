@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { glowApi } from '../lib/api';
 import type { UserDashboardState } from '../types/glow';
+import { UgandaFlag } from './UgandaFlag';
 
 interface AuthViewProps {
   onAuthenticated: (state: UserDashboardState) => void;
@@ -154,15 +155,21 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
             >
               Phone number
             </label>
-            <input
-              id="auth-phone"
-              type="tel"
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g. 07XXXXXXXX"
-              className="w-full h-12 px-4 rounded-xl bg-white border border-[#CBD5E1] text-[15px] font-normal text-[#0F172A] placeholder:text-[#7A869A] tabular-nums focus:outline-none focus:border-[#2589F5] transition-colors"
-            />
+            <div className="flex items-stretch rounded-xl bg-white border border-[#CBD5E1] focus-within:border-[#2589F5] overflow-hidden transition-colors">
+              <div className="h-12 px-3.5 bg-[#F0F7FF] border-r border-[#D6E4F0] flex items-center gap-2 shrink-0">
+                <UgandaFlag className="w-5 h-3.5" />
+                <span className="text-sm font-semibold text-[#0D3B73] tabular-nums">+256</span>
+              </div>
+              <input
+                id="auth-phone"
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="e.g. 07XXXXXXXX"
+                className="flex-1 min-w-0 h-12 px-3.5 bg-transparent text-[15px] font-normal text-[#0F172A] placeholder:text-[#7A869A] tabular-nums focus:outline-none"
+              />
+            </div>
           </div>
 
           <div>

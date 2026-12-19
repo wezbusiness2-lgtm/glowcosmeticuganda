@@ -14,13 +14,13 @@ export const COUNTRY_CODES = [
 ];
 
 export const GLOW_FUNDING_RULES = {
-  welcomeBonus: 3000,
+  welcomeBonus: 1500,
   dailyCheckInBonus: 200,
   minDeposit: 10000,
-  depositFeePercent: 3,
+  depositFeePercent: 0,
   minWithdrawal: 3000,
   withdrawalFeePercent: 15,
-  withdrawalWindow: '9am - 9pm',
+  withdrawalWindow: '24 Hours',
   referralRates: [
     { level: 'Level 1 (Direct)', percent: 20 },
     { level: 'Level 2', percent: 2 },

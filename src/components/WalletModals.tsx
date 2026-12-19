@@ -805,7 +805,7 @@ export const WithdrawModal: React.FC<{
             <div className="text-right">
               <p className="text-xs text-[#64748B]">Min · Fee · Hours</p>
               <p className="text-xs sm:text-sm font-medium text-[#0F172A] tabular-nums mt-0.5">
-                3,000 UGX · 15% · 9am-9pm
+                3,000 UGX · 15% · 24hrs
               </p>
             </div>
           </div>
@@ -1410,11 +1410,12 @@ export const ActivatePlanModal: React.FC<{
             </h4>
             <p className="text-sm text-[#475569] leading-relaxed max-w-sm mx-auto">
               <span className="font-semibold text-[#0F172A]">{plan.productName}</span> is now active
-              on your account. Automatic payout of{' '}
+              on your account. Your first daily income of{' '}
               <span className="font-semibold text-[#15803D] tabular-nums">
                 +{formatUGX(plan.dailyIncome)}
               </span>{' '}
-              will reflect automatically at midnight (00:00 EAT) across {plan.cycleDays} days.
+              has reflected immediately in your Main Wallet, and future payouts reflect every 24
+              hours across {plan.cycleDays} days.
             </p>
           </div>
 
@@ -1492,7 +1493,7 @@ export const ActivatePlanModal: React.FC<{
             <span className="font-medium text-[#0F172A] tabular-nums">{plan.cycleDays} Days</span>
           </div>
           <div className="flex justify-between text-xs">
-            <span className="text-[#64748B]">Daily Income (Midnight)</span>
+            <span className="text-[#64748B]">Daily Income (Every 24hrs · Day 1 Instant)</span>
             <span className="font-semibold text-[#15803D] tabular-nums">
               +{formatUGX(plan.dailyIncome)} / day
             </span>

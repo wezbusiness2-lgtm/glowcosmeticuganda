@@ -659,15 +659,14 @@ function settleAutomaticDailyIncomeForUser(user: StoredUser): boolean {
   const plans = store.activePlans[user.id] || [];
   if (plans.length === 0) return false;
   const nowMs = Date.now();
-  const nowDayIdx = getUgandaDayIndex(nowMs);
   let changed = false;
 
   for (const plan of plans) {
     if (plan.status !== 'Active' || plan.daysClaimed >= plan.cycleDays) continue;
     const lastMs = new Date(plan.lastClaimedAt).getTime();
     if (!Number.isFinite(lastMs)) continue;
-    const lastDayIdx = getUgandaDayIndex(lastMs);
-    const daysElapsed = nowDayIdx - lastDayIdx;
+    const elapsedMs = nowMs - lastMs;
+    const daysElapsed = Math.floor(elapsedMs / DAILY_CYCLE_MS);
     if (daysElapsed <= 0) continue;
 
     const remainingDays = plan.cycleDays - plan.daysClaimed;
@@ -679,7 +678,7 @@ function settleAutomaticDailyIncomeForUser(user: StoredUser): boolean {
       plan.daysClaimed += 1;
       plan.totalEarned += plan.dailyIncome;
       user.withdrawableWallet += plan.dailyIncome;
-      const creditIso = new Date(getUgandaMidnightMs(lastDayIdx + d)).toISOString();
+      const creditIso = new Date(lastMs + d * DAILY_CYCLE_MS).toISOString();
       store.transactions[user.id].unshift({
         id: `tx_${crypto.randomBytes(5).toString('hex')}`,
         type: 'Daily Income',
@@ -689,11 +688,11 @@ function settleAutomaticDailyIncomeForUser(user: StoredUser): boolean {
         reference: generateReference('INC'),
         status: 'Completed',
         createdAt: creditIso,
-        note: `Automatic midnight income from ${plan.productName} credited (Day ${plan.daysClaimed}/${plan.cycleDays})`,
+        note: `Automatic 24-hour income from ${plan.productName} credited (Day ${plan.daysClaimed}/${plan.cycleDays})`,
       });
     }
 
-    plan.lastClaimedAt = new Date(getUgandaMidnightMs(lastDayIdx + dueDays)).toISOString();
+    plan.lastClaimedAt = new Date(lastMs + dueDays * DAILY_CYCLE_MS).toISOString();
     if (plan.daysClaimed >= plan.cycleDays) {
       plan.status = 'Completed';
     }
@@ -1376,7 +1375,7 @@ export function createApiApp(options?: {
       const needsBody = method === 'POST' || method === 'PATCH' || method === 'PUT';
       const { body, rawBody } = needsBody ? await readJsonBody(req) : { body: {}, rawBody: '' };
 
-      // Register account: 3,000 UGX Welcome Bonus
+      // Register account: 1,500 UGX Welcome Bonus
       if (method === 'POST' && pathname === '/api/auth/register') {
         const { username, fullName, email, countryCode, phone, password, confirmPassword, referralCode } = body;
         const resolvedUsername =
@@ -1715,8 +1714,8 @@ export function createApiApp(options?: {
               : user.fullName;
 
         const rounded = Math.round(numAmount);
-        const fee = Math.round(rounded * (GLOW_FUNDING_RULES.depositFeePercent / 100));
-        const chargedAmount = rounded + fee;
+        const fee = 0;
+        const chargedAmount = rounded;
         const nowMs = Date.now();
         const createdAtIso = new Date(nowMs).toISOString();
         const defaultExpiresAtIso = new Date(nowMs + DEPOSIT_EXPIRY_MS).toISOString();
@@ -2278,6 +2277,9 @@ export function createApiApp(options?: {
         user.withdrawableWallet -= plan.investAmount;
 
         const nowIso = new Date().toISOString();
+        const immediateDay1 = plan.dailyIncome;
+        user.withdrawableWallet += immediateDay1;
+
         const newPlan: ActiveProductPlan = {
           id: `plan_${crypto.randomBytes(5).toString('hex')}`,
           planId: plan.id,
@@ -2286,11 +2288,11 @@ export function createApiApp(options?: {
           investAmount: plan.investAmount,
           dailyIncome: plan.dailyIncome,
           cycleDays: plan.cycleDays,
-          daysClaimed: 0,
-          totalEarned: 0,
+          daysClaimed: 1,
+          totalEarned: immediateDay1,
           activatedAt: nowIso,
           lastClaimedAt: nowIso,
-          status: 'Active',
+          status: plan.cycleDays <= 1 ? 'Completed' : 'Active',
         };
 
         store.activePlans[user.id] = store.activePlans[user.id] || [];
@@ -2307,6 +2309,18 @@ export function createApiApp(options?: {
           status: 'Completed',
           createdAt: nowIso,
           note: `Activated ${plan.productName} (${plan.cycleDays} Days) using deposited/earned wallet`,
+        });
+
+        store.transactions[user.id].unshift({
+          id: `tx_${crypto.randomBytes(5).toString('hex')}`,
+          type: 'Daily Income',
+          amount: immediateDay1,
+          walletAffected: 'Withdrawable Wallet',
+          method: `${plan.productName} (Day 1/${plan.cycleDays})`,
+          reference: generateReference('INC'),
+          status: 'Completed',
+          createdAt: nowIso,
+          note: `Immediate Day 1 income from ${plan.productName} credited on purchase (Day 1/${plan.cycleDays})`,
         });
 
         const seenRefIds = new Set<string>();
@@ -2417,7 +2431,7 @@ export function createApiApp(options?: {
         if (!user) return;
         sendJson(res, 403, {
           error:
-            'Manual income collection is disabled. All daily product income reflects automatically at midnight (00:00 EAT).',
+            'Manual income collection is disabled. Day 1 income reflects immediately after purchase, and subsequent daily income reflects automatically every 24 hours.',
         });
         return;
       }

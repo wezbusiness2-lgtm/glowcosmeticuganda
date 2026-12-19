@@ -547,7 +547,7 @@ export const GlowHomeView: React.FC<GlowHomeViewProps> = ({
                   GLOW UGANDA products
                 </p>
                 <p className="text-xs sm:text-sm font-normal text-[#64748B] mt-0.5">
-                  Open Product page for skincare plans (10k - 2M UGX) &amp; midnight daily returns.
+                  Open Product page for skincare plans (10k - 2M UGX) &amp; 24-hour daily returns.
                 </p>
               </div>
             </div>
